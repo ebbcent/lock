@@ -96,6 +96,18 @@ jobs:
             -exec cp {} screenshots/ \; 2>/dev/null || true
           ls -la screenshots
 
+      - name: Captures dans le journal (base64, données fictives)
+        # Permet de relire les captures sans télécharger l'artefact.
+        if: always()
+        continue-on-error: true
+        run: |
+          for f in screenshots/*.png; do
+            [ -f "$f" ] || continue
+            echo "=====BEGIN $(basename "$f")====="
+            base64 -i "$f" | fold -w 1000
+            echo "=====END====="
+          done
+
       - name: Publier les captures
         if: always()
         # actions/upload-artifact v7.0.2, figé par empreinte de commit
