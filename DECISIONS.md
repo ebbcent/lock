@@ -177,5 +177,6 @@ avec `xcodebuild`. L'app cible macOS 14 et prend l'apparence de la version de ma
   outils d'écriture et correction automatique désactivés dans les champs sensibles.
 - **Captures de démonstration** : en version de développement uniquement, l'argument
   `-demo-screenshots` crée un coffre jetable avec des données fictives (dont un passeport
-  « SPÉCIMEN » dessiné par le code), capture chaque écran puis supprime le coffre. Ce code est
-  absent de la version Release.
+  « SPÉCIMEN » dessiné par le code), capture chaque écran puis supprime le coffre. Dans ce mode seulement, la fenêtre n'est pas
+  exclue des captures, pour que l'outil `screencapture` du système puisse la photographier.
+  Ce code est absent de la version Release.
