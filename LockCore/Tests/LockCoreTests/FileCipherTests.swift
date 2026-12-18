@@ -84,10 +84,18 @@ final class FileCipherTests: XCTestCase {
     }
 
     func testTrailingDataIsRejected() throws {
+        // Les octets ajoutés sont lus avec le dernier bloc, qui échoue alors à
+        // l'authentification : le refus est signalé comme une altération.
+        // (L'erreur `.trailingData` ne couvre que le cas d'un bloc final plein
+        // suivi de données, que notre chiffreur ne produit jamais.)
         let key = makeKey()
-        let encrypted = try TestSupport.encrypt(TestSupport.randomData(100), key: key, ad: ad, chunkSize: chunk)
-        XCTAssertThrowsError(try TestSupport.decrypt(encrypted + Data([0]), key: key, ad: ad)) {
-            XCTAssertEqual($0 as? LockError, .trailingData)
+        for size in [100, chunk, 2 * chunk + 5] {
+            let encrypted = try TestSupport.encrypt(TestSupport.randomData(size), key: key, ad: ad, chunkSize: chunk)
+            for junk in [Data([0]), TestSupport.randomData(chunk + overhead + 1)] {
+                XCTAssertThrowsError(try TestSupport.decrypt(encrypted + junk, key: key, ad: ad), "taille \(size)") {
+                    XCTAssertEqual($0 as? LockError, .authenticationFailed)
+                }
+            }
         }
     }
 
