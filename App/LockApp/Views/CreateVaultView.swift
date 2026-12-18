@@ -37,9 +37,9 @@ struct CreateVaultView: View {
                 }
 
                 Section {
-                    SecureField("Mot de passe maître", text: $password)
+                    SecureField("Mot de passe maître", text: $password, prompt: Text("Obligatoire"))
                         .textContentType(.newPassword)
-                    SecureField("Confirme le mot de passe", text: $confirmation)
+                    SecureField("Confirme le mot de passe", text: $confirmation, prompt: Text("Retape-le"))
                         .textContentType(.newPassword)
                     PasswordStrengthMeter(strength: strength, isEmpty: password.isEmpty)
                     if !confirmation.isEmpty && password != confirmation {

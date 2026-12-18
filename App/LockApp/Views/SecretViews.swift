@@ -251,9 +251,9 @@ struct ChangePasswordSheet: View {
             Text("Aucun fichier n'est rechiffré. Ta clé de récupération reste valable.")
                 .foregroundStyle(.secondary)
             Form {
-                SecureField("Mot de passe actuel", text: $current)
-                SecureField("Nouveau mot de passe", text: $password)
-                SecureField("Confirme le nouveau mot de passe", text: $confirmation)
+                SecureField("Mot de passe actuel", text: $current, prompt: Text("Obligatoire"))
+                SecureField("Nouveau mot de passe", text: $password, prompt: Text("Obligatoire"))
+                SecureField("Confirme le nouveau mot de passe", text: $confirmation, prompt: Text("Retape-le"))
                 PasswordStrengthMeter(strength: strength, isEmpty: password.isEmpty)
             }
             .formStyle(.grouped)

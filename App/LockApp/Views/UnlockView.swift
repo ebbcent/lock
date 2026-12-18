@@ -70,10 +70,10 @@ struct RecoverySheet: View {
             Text("Saisis ta clé de récupération (tirets et espaces facultatifs), puis choisis un nouveau mot de passe.")
                 .foregroundStyle(.secondary)
             Form {
-                SecureField("Clé de récupération", text: $key)
+                SecureField("Clé de récupération", text: $key, prompt: Text("XXXXX-XXXXX-…"))
                     .font(.system(.body, design: .monospaced))
-                SecureField("Nouveau mot de passe", text: $password)
-                SecureField("Confirme le mot de passe", text: $confirmation)
+                SecureField("Nouveau mot de passe", text: $password, prompt: Text("Obligatoire"))
+                SecureField("Confirme le mot de passe", text: $confirmation, prompt: Text("Retape-le"))
                 PasswordStrengthMeter(strength: strength, isEmpty: password.isEmpty)
             }
             .formStyle(.grouped)

@@ -126,16 +126,16 @@ struct ItemList: View {
                     Image(systemName: ItemStyle.icon(for: item)).foregroundStyle(ItemStyle.color(for: item.kind))
                 }
             }
-            .width(min: 140, ideal: 220)
+            .width(min: 140, ideal: 180)
             TableColumn("Taille", value: \.size) { item in
                 Text(Formatting.size(item.size)).foregroundStyle(.secondary).monospacedDigit()
             }
             .width(min: 60, ideal: 70)
             TableColumn("Modifié", value: \.modified) { item in
-                Text(item.modified, format: .dateTime.day().month(.abbreviated).year().hour().minute())
+                Text(item.modified, format: .dateTime.day().month(.abbreviated).year())
                     .foregroundStyle(.secondary)
             }
-            .width(min: 100, ideal: 140)
+            .width(min: 90, ideal: 110)
         }
         .contextMenu(forSelectionType: VaultItem.ID.self) { ids in
             if let id = ids.first, let item = model.items.first(where: { $0.id == id }) {
