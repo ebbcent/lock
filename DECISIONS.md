@@ -1,0 +1,98 @@
+# Journal des décisions
+
+Chaque entrée : la décision, ses raisons, ses limites. Les entrées ne sont pas
+réécrites ; une décision qui change fait l'objet d'une nouvelle entrée.
+
+---
+
+## D1 — libsodium seul pour toute la cryptographie (étape 1)
+
+**Décision.** Toute la cryptographie passe par libsodium. CryptoKit n'est pas utilisé.
+
+**Raisons.**
+- Argon2id est imposé pour la dérivation depuis le mot de passe, et CryptoKit ne le fournit pas : libsodium est donc indispensable.
+- libsodium couvre aussi le reste : XChaCha20-Poly1305 (nonce de 192 bits, sans danger s'il est tiré au hasard), `secretstream` pour les gros fichiers (découpage en blocs authentifiés, troncature détectée), HKDF-SHA256 et une mémoire protégée (`sodium_malloc`, `sodium_memzero`).
+- Une seule pile cryptographique à faire relire au lieu de deux.
+- Touch ID et le Trousseau passent par les frameworks Security et LocalAuthentication, sans rapport avec CryptoKit.
+
+## D2 — Intégration de libsodium par swift-sodium, figé sur un commit
+
+**Décision.** Dépendance `https://github.com/jedisct1/swift-sodium`, figée sur le commit
+`19d6edbb70bce36891993518cd399a043153007a` (23 novembre 2026). On n'utilise que son module C
+`Clibsodium`, avec notre propre fine couche Swift ; l'enveloppe Swift `Sodium` du paquet n'est pas utilisée.
+
+**Raisons.**
+- Le paquet est maintenu par l'auteur de libsodium.
+- Sa dernière version publiée (0.9.1, décembre 2020) embarque libsodium **1.0.18**, qui ne fournit pas HKDF. Le commit retenu embarque libsodium **1.0.22** (vérifié dans `SODIUM_VERSION_STRING` des en-têtes).
+- Sur macOS, `Clibsodium` est une bibliothèque **statique** : rien à charger dynamiquement, ce qui est compatible avec App Sandbox et Hardened Runtime.
+
+**Limite.** C'est un binaire précompilé : on fait confiance à son auteur. Option pour l'étape 4 : le reconstruire nous-mêmes depuis l'archive officielle signée de libsodium.
+
+## D3 — Hiérarchie des clés
+
+- **Clé maître (MK)** : 32 octets aléatoires, jamais dérivée directement du mot de passe.
+- **Mot de passe** → Argon2id (sel aléatoire de 16 octets) → clé de chiffrement de clé, qui chiffre (« enveloppe ») la MK en XChaCha20-Poly1305.
+- **Clé de récupération** : 32 octets aléatoires → HKDF-SHA256 → seconde clé de chiffrement de clé, qui enveloppe une seconde copie de la MK. Pas d'Argon2id ici : 256 bits d'entropie rendent la recherche exhaustive impossible.
+- **Clés de travail** = HKDF-SHA256(MK, sel = identifiant du coffre, info = `lock/v1/index` ou `lock/v1/file/` + identifiant aléatoire du fichier).
+
+**Raisons.** Changer de mot de passe ne réécrit que l'en-tête, aucun fichier n'est rechiffré, et la clé de récupération reste valable. Chaque fichier a sa propre clé (règle 3).
+
+## D4 — Paramètres Argon2id
+
+- Par défaut : `opsLimit = 4`, `memLimit = 1 Gio`, soit les valeurs « sensibles » de libsodium. **À calibrer sur ton Mac** (objectif : environ 1 s au déverrouillage).
+- Stockés en clair dans l'en-tête, et authentifiés : les modifier fait échouer le déverrouillage.
+- Bornes acceptées à la lecture : `opsLimit` ≤ 64 et `memLimit` ≤ 4 Gio, pour qu'un en-tête forgé ne puisse pas faire allouer une mémoire absurde.
+- **Écart assumé** : libsodium fixe le parallélisme à 1 voie, alors que la RFC 9106 recommande 4 voies dans son premier profil. Compensé par davantage de mémoire et de passes.
+- Les tests utilisent des paramètres volontairement faibles (1 passe, 8 Mio), uniquement pour rester rapides.
+
+## D5 — Normalisation Unicode du mot de passe
+
+Le mot de passe est converti en UTF-8 **après normalisation NFC**. Sans cela, un « é » saisi
+composé ou décomposé donnerait deux mots de passe différents, et le coffre deviendrait inouvrable.
+
+## D6 — Format d'un fichier chiffré
+
+`"LOCKOBJ" 0x01` (magie et version) · taille de bloc (UInt32 petit-boutiste) · en-tête
+`secretstream` (24 octets) · blocs de 64 Kio + 17 octets, le dernier étiqueté FINAL.
+Chaque bloc est authentifié avec, en données associées, le préambule et le couple
+(identifiant du coffre, identifiant du fichier). Sont détectés : l'altération, la troncature,
+la permutation de blocs, l'ajout en fin de fichier et la substitution d'un fichier par un autre.
+
+**Limite.** En déchiffrement, les blocs déjà vérifiés sont écrits avant d'atteindre la fin.
+Si une erreur survient, l'appelant doit jeter la sortie. Ce point sera traité à l'étape 2.
+
+## D7 — En-tête du coffre
+
+JSON lisible, sans aucun secret. Les données associées de chaque copie enveloppée sont une
+sérialisation **binaire déterministe** (préfixes de longueur), car le JSON n'est pas canonique.
+La copie liée au mot de passe couvre la version, l'identifiant du coffre, l'algorithme, les
+paramètres et le sel. La copie liée à la clé de récupération couvre la version et l'identifiant,
+mais pas les paramètres du mot de passe : changer de mot de passe ne l'invalide donc pas.
+
+Un mauvais mot de passe et un en-tête modifié sont **indiscernables** sans la clé : le message
+dit « mot de passe incorrect, ou en-tête du coffre modifié ».
+
+## D8 — Clé de récupération affichable
+
+Base32 (RFC 4648) des 32 octets plus 2 octets de contrôle (début d'un BLAKE2b de la clé), en
+groupes de 5 caractères (55 caractères). Le contrôle sert seulement à détecter une faute de
+frappe avant le déchiffrement ; il n'apporte aucune sécurité.
+
+## D9 — Compilation et tests sur GitHub Actions
+
+L'environnement de développement de Claude est un conteneur Linux, sans Xcode. La compilation
+et les tests tournent sur un exécuteur `macos-15` de GitHub Actions
+(`.github/workflows/lockcore.yml`), avec `actions/checkout` figé par empreinte de commit et
+sans aucun secret.
+
+## Sources des vecteurs de test
+
+| Test | Source |
+|---|---|
+| XChaCha20-Poly1305 | draft-irtf-cfrg-xchacha-03, annexe A.3.1 (copie dans github.com/bikeshedders/xchacha-rfc) |
+| HKDF-SHA256 | RFC 5869, annexe A.1 ; libsodium `test/default/kdf_hkdf.c` et `.exp` |
+| Argon2id | libsodium `test/default/pwhash_argon2id.c`, entrées 0 et 1, et `.exp`, lignes 1 et 2 |
+
+Commit libsodium consulté : `023f833ec9e4dc4c2104ac0d45071a0add715f4d` (branche `stable`).
+Les vecteurs de la RFC 9106 ne sont pas utilisés : ils font intervenir une clé secrète et des
+données associées que l'API de haut niveau de libsodium n'expose pas.
