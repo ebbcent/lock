@@ -38,10 +38,17 @@ de récupération**.
 - **Historique du shell** : les chemins et les noms tapés dans une commande (`lock add ~/passeport.pdf --name …`) restent dans l'historique du terminal. Les secrets eux-mêmes passent par une saisie masquée (`add-secret`).
 - **Mac déverrouillé et compromis** : un logiciel malveillant qui tourne avec tes droits peut lire la mémoire de l'app pendant que le coffre est ouvert, voler les fichiers déchiffrés ou intercepter le mot de passe.
 - **Enregistreur de frappe** (logiciel ou matériel) : il capture le mot de passe maître.
-- **Quelqu'un devant le Mac pendant que le coffre est ouvert.** Le verrouillage automatique (étape 4) réduira cette fenêtre sans la supprimer.
+- **Quelqu'un devant le Mac pendant que le coffre est ouvert.** Le verrouillage automatique (étape 4) réduira cette fenêtre sans la supprimer. Dans l'app, le coffre se verrouille avec ⌘L et à la fermeture de la fenêtre.
 - **Mot de passe faible** : Argon2id ralentit les essais mais ne rend pas sûr un mot de passe devinable.
 - **Perte du mot de passe ET de la clé de récupération** : les données sont définitivement perdues. C'est voulu.
 - **Mémoire vive** : seuls les tampons de libsodium sont verrouillés en RAM et effacés. Les copies faites par Swift (`String`, `Data`) et par SwiftUI (champ de saisie du mot de passe) ne peuvent pas être effacées de façon fiable et peuvent persister en mémoire, ou dans une image de mise en veille prolongée si le disque n'est pas chiffré. **FileVault est fortement recommandé.**
+- **Application (étape 3)** :
+  - *Mots de passe et textes dans l'interface* : SwiftUI garde le contenu des champs (mot de passe, secret révélé, note en cours d'édition) dans des `String` qui ne peuvent pas être effacées. Ils sont vidés dès que possible, sans garantie.
+  - *Capture d'écran et partage d'écran* : les fenêtres demandent à être exclues des captures (`sharingType = .none`), mais les versions récentes de macOS peuvent ignorer cette demande pour les outils de capture du système. Ne compte pas dessus.
+  - *Impression de la clé de récupération* : le travail d'impression passe par le système et peut rester dans la file d'impression ou dans un PDF si tu choisis « Enregistrer au format PDF ». Préfère la recopier à la main.
+  - *Export d'un élément* : le fichier exporté est en clair, à l'endroit choisi. À supprimer après usage.
+  - *Glisser-déposer et ajout* : le fichier d'origine reste en clair où il était.
+  - *Signature ad hoc* : sans signature d'un développeur identifié, macOS ne peut pas garantir que l'app téléchargée est bien celle compilée par GitHub. Vérifie l'exécution d'origine dans l'onglet *Actions*.
 - **Chaîne d'approvisionnement** : la bibliothèque libsodium précompilée de swift-sodium est utilisée telle quelle (voir DECISIONS.md, D2).
 - **Attaques par canaux auxiliaires** sur la machine (mesure du temps, du cache) par un processus local.
 

@@ -146,3 +146,35 @@ l'UTF-8 valide sont gardés tels quels.
 récent) : 64 Mio / 2 passes, 0,07 s ; 256 Mio / 3 passes, 0,67 s ; **1 Gio / 4 passes, 4,57 s**.
 Le réglage par défaut est conservé en attendant une mesure sur ton Mac. S'il dépasse nettement
 2 secondes là aussi, on choisira un intermédiaire, par exemple 512 Mio et 3 passes.
+
+## D15 — Application SwiftUI compilée sur GitHub, projet décrit par XcodeGen (étape 3)
+
+Pas de Xcode sur ta machine : le projet Xcode n'est pas versionné, il est généré à partir de
+`App/project.yml` par XcodeGen sur l'exécuteur `macos-26` de GitHub (Xcode 26), puis compilé
+avec `xcodebuild`. L'app cible macOS 14 et prend l'apparence de la version de macOS installée.
+
+- **Sandbox** avec deux droits seulement : accès aux fichiers choisis par toi, signets pour
+  rouvrir le dernier coffre. **Aucun droit réseau** : la CI échoue si un droit contenant
+  « network » apparaît. Hardened Runtime activé en Release (vérifié par `codesign`).
+- **Signature ad hoc** : pas de compte développeur. Conséquences : avertissement de Gatekeeper
+  au premier lancement, et Touch ID par le Trousseau sera peut-être impossible sans vraie
+  signature (à vérifier à l'étape 4).
+- **Contenu déchiffré en mémoire protégée** : `Vault.readContent` déchiffre dans un tampon
+  libsodium, avec une limite (64 Mio, 50 Mo pour les aperçus) ; au-delà il faut exporter.
+  Aucun aperçu Quick Look, aucune miniature, aucun fichier temporaire : les images et PDF sont
+  construits en mémoire.
+- **Modification d'une note ou d'un secret** : `Vault.replaceContent` rechiffre avec la même clé
+  de fichier mais un en-tête secretstream aléatoire neuf (donc un nonce neuf), puis remplace
+  l'objet de façon atomique.
+- **Fiches de secrets** : un secret est une liste de champs (libellé, valeur, masqué ou non),
+  encodée en JSON puis chiffrée comme un fichier. Un ancien secret en texte brut (ajouté par
+  l'outil en ligne de commande) s'affiche comme un champ unique.
+- **Presse-papiers** : copie marquée locale à la machine (`.currentHostOnly`, donc pas de
+  presse-papiers universel), types « dissimulé » et « transitoire » reconnus par les
+  gestionnaires d'historique, effacée après 30 secondes si elle n'a pas changé entre-temps.
+- **Fenêtres** : pas de restauration d'état à la relance, exclusion des captures demandée,
+  outils d'écriture et correction automatique désactivés dans les champs sensibles.
+- **Captures de démonstration** : en version de développement uniquement, l'argument
+  `-demo-screenshots` crée un coffre jetable avec des données fictives (dont un passeport
+  « SPÉCIMEN » dessiné par le code), capture chaque écran puis supprime le coffre. Ce code est
+  absent de la version Release.
