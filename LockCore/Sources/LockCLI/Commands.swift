@@ -286,21 +286,3 @@ struct Commands {
         return formatter.string(from: date)
     }
 }
-
-/// Source qui lit le contenu d'un tampon protégé (secret saisi au clavier).
-final class SecureBytesSource: ByteSource {
-    private let bytes: SecureBytes
-    private var offset = 0
-
-    init(_ bytes: SecureBytes) { self.bytes = bytes }
-
-    func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
-        let length = Swift.min(buffer.count, bytes.count - offset)
-        guard length > 0 else { return 0 }
-        bytes.withUnsafeBytes { source in
-            buffer.baseAddress!.copyMemory(from: source.baseAddress! + offset, byteCount: length)
-        }
-        offset += length
-        return length
-    }
-}

@@ -103,3 +103,38 @@ private func systemWrite(_ fd: Int32, _ pointer: UnsafeRawPointer, _ count: Int)
     return Glibc.write(fd, pointer, count)
     #endif
 }
+
+/// Source qui lit un tampon protégé.
+public final class SecureBytesSource: ByteSource {
+    private let bytes: SecureBytes
+    private var offset = 0
+
+    public init(_ bytes: SecureBytes) { self.bytes = bytes }
+
+    public func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
+        let length = Swift.min(buffer.count, bytes.count - offset)
+        guard length > 0 else { return 0 }
+        bytes.withUnsafeBytes { source in
+            buffer.baseAddress!.copyMemory(from: source.baseAddress! + offset, byteCount: length)
+        }
+        offset += length
+        return length
+    }
+}
+
+/// Destination de taille fixe, en mémoire protégée.
+public final class SecureBytesSink: ByteSink {
+    public let bytes: SecureBytes
+    public private(set) var count = 0
+
+    public init(capacity: Int) { bytes = SecureBytes(count: capacity) }
+
+    public func write(_ data: UnsafeRawBufferPointer) throws {
+        guard count + data.count <= bytes.count else { throw VaultError.itemTooLarge }
+        if let base = data.baseAddress, data.count > 0 {
+            let offset = count
+            bytes.withUnsafeMutableBytes { $0.baseAddress!.advanced(by: offset).copyMemory(from: base, byteCount: data.count) }
+        }
+        count += data.count
+    }
+}

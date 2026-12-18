@@ -17,6 +17,7 @@ public enum VaultError: Error, Equatable {
     case itemMissing(String)
     case outputExists(String)
     case invalidName
+    case itemTooLarge
 }
 
 extension VaultError: LocalizedError {
@@ -42,6 +43,8 @@ extension VaultError: LocalizedError {
             return "Le fichier de sortie existe déjà, il n'a pas été écrasé : \(path)"
         case .invalidName:
             return "Le nom ne peut pas être vide."
+        case .itemTooLarge:
+            return "Élément trop volumineux pour être affiché : exporte-le."
         }
     }
 }
@@ -258,6 +261,43 @@ public final class Vault {
     public func extract(_ item: VaultItem, toNewFileAt url: URL) throws {
         try ensureUnlocked()
         try FileSystem.writeNewFile(at: url) { sink in try extract(item, to: sink) }
+    }
+
+    /// Déchiffre un élément en mémoire protégée (aperçu, secret, note).
+    /// Refuse au-delà de `maxSize` octets.
+    public func readContent(of item: VaultItem, maxSize: Int64 = 64 * 1024 * 1024) throws -> SecureBytes {
+        try ensureUnlocked()
+        let current = try resolve(item)
+        guard current.size <= maxSize, current.size >= 0 else { throw VaultError.itemTooLarge }
+        let sink = SecureBytesSink(capacity: Int(current.size))
+        try extract(current, to: sink)
+        guard sink.count == Int(current.size) else { throw LockError.authenticationFailed }
+        return sink.bytes
+    }
+
+    /// Remplace le contenu d'un élément (note ou secret modifié). Le nouveau
+    /// contenu est chiffré avec la même clé de fichier, mais sous un nouvel
+    /// en-tête secretstream aléatoire, puis il remplace l'ancien de façon atomique.
+    @discardableResult
+    public func replaceContent(of item: VaultItem, from source: ByteSource) throws -> VaultItem {
+        try ensureUnlocked()
+        let current = try resolve(item)
+        guard let position = index.items.firstIndex(where: { $0.id == current.id }) else {
+            throw VaultError.itemNotFound(current.name)
+        }
+        let counter = CountingSource(source)
+        try FileSystem.writeAtomically(to: objectURL(forID: current.id)) { sink in
+            try FileCipher.encrypt(
+                from: counter, to: sink,
+                key: try masterKey.fileKey(fileID: current.fileID),
+                associatedData: masterKey.fileAssociatedData(fileID: current.fileID)
+            )
+        }
+        var updated = index
+        updated.items[position].size = counter.count
+        updated.items[position].modified = Date()
+        try saveIndex(updated)
+        return updated.items[position]
     }
 
     /// Modifie le nom ou les tags d'un élément.
