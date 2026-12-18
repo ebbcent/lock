@@ -10,6 +10,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "LockCore", targets: ["LockCore"]),
+        .executable(name: "lock", targets: ["LockCLI"]),
     ],
     dependencies: [
         .package(
@@ -21,6 +22,10 @@ let package = Package(
         .target(
             name: "LockCore",
             dependencies: [.product(name: "Clibsodium", package: "swift-sodium")]
+        ),
+        .executableTarget(
+            name: "LockCLI",
+            dependencies: ["LockCore"]
         ),
         .testTarget(
             name: "LockCoreTests",
