@@ -88,11 +88,15 @@ jobs:
       - name: Captures d'écran (données fictives)
         continue-on-error: true
         run: |
-          app=build/dd/Build/Products/Debug/Lock.app/Contents/MacOS/Lock
+          app="$PWD/build/dd/Build/Products/Debug/Lock.app"
           shots="$HOME/Library/Containers/io.github.ebbcent.lock/Data/Library/Application Support/demo-screenshots"
           mkdir -p screenshots
-          "$app" -demo-screenshots -AppleLanguages '(fr)' -AppleLocale fr_FR > demo.log 2>&1 &
-          pid=$!
+          # Lancement par LaunchServices (comme un double-clic dans le Finder).
+          open -n -F "$app" --stdout "$PWD/demo.log" --stderr "$PWD/demo.log" \
+            --args -demo-screenshots -AppleLanguages '(fr)' -AppleLocale fr_FR
+          sleep 2
+          pid=$(pgrep -f "Lock.app/Contents/MacOS/Lock" | head -n 1)
+          echo "pid de l'app : $pid"
           for i in $(seq 1 600); do
             kill -0 "$pid" 2>/dev/null || break
             for req in "$shots"/*.request; do
