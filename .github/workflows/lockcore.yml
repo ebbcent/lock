@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: lockcore-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: macos-15
@@ -44,3 +48,87 @@ jobs:
       - name: Afficher les versions résolues des dépendances
         if: always()
         run: cat Package.resolved || true
+
+  app:
+    # Compile l'app SwiftUI, prend des captures d'écran avec des données
+    # fictives et publie l'app (signature ad hoc) en artefact.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Récupérer le dépôt
+        # actions/checkout v6.1.0, figé par empreinte de commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Versions des outils
+        run: |
+          sw_vers
+          xcodebuild -version
+
+      - name: Installer XcodeGen
+        run: brew install xcodegen
+
+      - name: Générer le projet Xcode
+        working-directory: App
+        run: xcodegen generate
+
+      - name: Compiler (Debug)
+        run: |
+          xcodebuild -project App/LockApp.xcodeproj -scheme LockApp -configuration Debug \
+            -derivedDataPath build/dd CODE_SIGN_IDENTITY=- build | tail -n 200
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Captures d'écran (données fictives)
+        continue-on-error: true
+        run: |
+          app=build/dd/Build/Products/Debug/Lock.app/Contents/MacOS/Lock
+          "$app" -demo-screenshots > demo.log 2>&1 &
+          pid=$!
+          for i in $(seq 1 120); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+          done
+          kill "$pid" 2>/dev/null || true
+          cat demo.log || true
+          mkdir -p screenshots
+          find "$HOME/Library/Containers/io.github.ebbcent.lock" -path '*demo-screenshots*' -name '*.png' \
+            -exec cp {} screenshots/ \; 2>/dev/null || true
+          ls -la screenshots
+
+      - name: Publier les captures
+        if: always()
+        # actions/upload-artifact v7.0.2, figé par empreinte de commit
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: captures-ecran
+          path: screenshots/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Compiler (Release)
+        run: |
+          xcodebuild -project App/LockApp.xcodeproj -scheme LockApp -configuration Release \
+            -derivedDataPath build/dd CODE_SIGN_IDENTITY=- build | tail -n 100
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Vérifier la signature et les droits (aucun accès réseau)
+        run: |
+          app=build/dd/Build/Products/Release/Lock.app
+          codesign -dv --verbose=2 "$app" 2>&1 | grep -E 'Identifier|Signature|flags' || true
+          codesign -d --entitlements - --xml "$app" > ent.plist
+          plutil -p ent.plist
+          if grep -q 'network' ent.plist; then echo "Droit réseau trouvé : refusé"; exit 1; fi
+          grep -q 'com.apple.security.app-sandbox' ent.plist
+          codesign -dv "$app" 2>&1 | grep -q 'runtime'
+
+      - name: Empaqueter
+        run: ditto -c -k --keepParent build/dd/Build/Products/Release/Lock.app Lock.zip
+
+      - name: Publier l'app
+        # actions/upload-artifact v7.0.2, figé par empreinte de commit
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Lock-app
+          path: Lock.zip
+          retention-days: 30
