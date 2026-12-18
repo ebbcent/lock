@@ -30,3 +30,8 @@ id_ed25519*
 TestVaults/
 test-vaults/
 tmp/
+
+# Fichiers générés par XcodeGen (la source est App/project.yml)
+App/*.xcodeproj/
+App/LockApp/LockApp.entitlements
+App/LockApp/Info.plist

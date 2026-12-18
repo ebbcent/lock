@@ -1,0 +1,60 @@
+# Description du projet Xcode, lue par XcodeGen (outil de génération,
+# non embarqué dans l'app). Commande : xcodegen generate
+name: LockApp
+options:
+  bundleIdPrefix: io.github.ebbcent
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+packages:
+  LockCore:
+    path: ../LockCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "3"
+targets:
+  LockApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: LockApp
+    dependencies:
+      - package: LockCore
+        product: LockCore
+    scheme: {}
+    info:
+      path: LockApp/Info.plist
+      properties:
+        CFBundleDisplayName: Lock
+        CFBundleName: Lock
+        LSApplicationCategoryType: public.app-category.productivity
+        LSMinimumSystemVersion: "14.0"
+        NSHumanReadableCopyright: ""
+        # Un coffre (.vault) apparaît comme un seul fichier dans le Finder.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: io.github.ebbcent.lock.vault
+            UTTypeDescription: Coffre Lock
+            UTTypeConformsTo: [com.apple.package, public.composite-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [vault]
+    # Bac à sable : AUCUN droit réseau. Seuls les fichiers choisis par
+    # l'utilisateur (fenêtres Ouvrir / Enregistrer, glisser-déposer) sont accessibles.
+    entitlements:
+      path: LockApp/LockApp.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.files.bookmarks.app-scope: true
+    settings:
+      base:
+        PRODUCT_NAME: Lock
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.ebbcent.lock
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        COMBINE_HIDPI_IMAGES: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
