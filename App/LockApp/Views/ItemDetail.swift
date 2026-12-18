@@ -50,6 +50,7 @@ struct ItemHeader: View {
                     } label: {
                         Label("Exporter", systemImage: "square.and.arrow.up")
                     }
+                    .labelStyle(.iconOnly)
                     .help("Exporter en clair vers un fichier")
                 }
                 Button(role: .destructive) {
@@ -57,8 +58,10 @@ struct ItemHeader: View {
                 } label: {
                     Label("Supprimer", systemImage: "trash")
                 }
+                .labelStyle(.iconOnly)
                 .help("Supprimer du coffre")
             }
+            .controlSize(.large)
             HStack(spacing: 6) {
                 Image(systemName: "number").foregroundStyle(.secondary)
                 TextField("Tags, séparés par des virgules", text: $tags)
