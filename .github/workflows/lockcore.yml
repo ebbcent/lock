@@ -93,7 +93,7 @@ jobs:
           mkdir -p screenshots
           # Lancement par LaunchServices (comme un double-clic dans le Finder).
           open -n -F "$app" --stdout "$PWD/demo.log" --stderr "$PWD/demo.log" \
-            --args -demo-screenshots -AppleLanguages '(fr)' -AppleLocale fr_FR
+            --args -demo-screenshots
           sleep 2
           pid=$(pgrep -f "Lock.app/Contents/MacOS/Lock" | head -n 1)
           echo "pid de l'app : $pid"
