@@ -83,17 +83,23 @@ jobs:
         continue-on-error: true
         run: |
           app=build/dd/Build/Products/Debug/Lock.app/Contents/MacOS/Lock
-          "$app" -demo-screenshots > demo.log 2>&1 &
+          shots="$HOME/Library/Containers/io.github.ebbcent.lock/Data/Library/Application Support/demo-screenshots"
+          mkdir -p screenshots
+          "$app" -demo-screenshots -AppleLanguages '(fr)' -AppleLocale fr_FR > demo.log 2>&1 &
           pid=$!
-          for i in $(seq 1 120); do
+          for i in $(seq 1 600); do
             kill -0 "$pid" 2>/dev/null || break
-            sleep 1
+            for req in "$shots"/*.request; do
+              [ -f "$req" ] || continue
+              name=$(basename "$req" .request)
+              screencapture -x -o -l"$(cat "$req")" "screenshots/$name-ecran.png" || echo "screencapture a échoué pour $name"
+              rm -f "$req"
+            done
+            sleep 0.2
           done
           kill "$pid" 2>/dev/null || true
           cat demo.log || true
-          mkdir -p screenshots
-          find "$HOME/Library/Containers/io.github.ebbcent.lock" -path '*demo-screenshots*' -name '*.png' \
-            -exec cp {} screenshots/ \; 2>/dev/null || true
+          find "$shots" -name '*.png' -exec cp {} screenshots/ \; 2>/dev/null || true
           ls -la screenshots
 
       - name: Captures dans le journal (base64, données fictives)
@@ -101,7 +107,9 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
-          for f in screenshots/*.png; do
+          pattern='*-ecran.png'
+          ls screenshots/*-ecran.png >/dev/null 2>&1 || pattern='*.png'
+          for f in screenshots/$pattern; do
             [ -f "$f" ] || continue
             echo "=====BEGIN $(basename "$f")====="
             base64 -i "$f" | fold -w 1000

@@ -18,25 +18,27 @@ enum DemoScreenshots {
             .appendingPathComponent("demo-screenshots", isDirectory: true)
         try? FileManager.default.removeItem(at: output)
         try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-        let vaultURL = FileManager.default.temporaryDirectory.appendingPathComponent("Demo-\(UUID().uuidString).vault")
+        let workDir = FileManager.default.temporaryDirectory.appendingPathComponent("demo-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+        let vaultURL = workDir.appendingPathComponent("Coffre de démonstration.vault")
         defer {
-            try? FileManager.default.removeItem(at: vaultURL)
+            try? FileManager.default.removeItem(at: workDir)
             print("DEMO_SCREENSHOTS_DIR=\(output.path)")
             NSApp.terminate(nil)
         }
 
         model.forgetVault()
         await pause(2)
-        snap("01-accueil", to: output)
+        await snap("01-accueil", to: output)
 
         model.screen = .create
         await pause()
-        snap("02-creation", to: output)
+        await snap("02-creation", to: output)
 
         let fast = Argon2idParameters(opsLimit: 1, memLimitBytes: 8 << 20)
         await model.createVault(at: vaultURL, password: "mot-de-passe-fictif-demo", parameters: fast)
         await pause()
-        snap("03-cle-de-recuperation", to: output)
+        await snap("03-cle-de-recuperation", to: output)
         model.finishRecoveryKey()
 
         // Données fictives.
@@ -66,30 +68,30 @@ enum DemoScreenshots {
             model.selectedItemID = passport.id
         }
         await pause(3)
-        snap("04-documents", to: output)
+        await snap("04-documents", to: output)
 
         if let account {
             model.sidebarSelection = .kind(.secret)
             model.selectedItemID = account.id
         }
         await pause(3)
-        snap("05-secrets", to: output)
+        await snap("05-secrets", to: output)
 
         if let note {
             model.sidebarSelection = .kind(.note)
             model.selectedItemID = note.id
         }
         await pause(3)
-        snap("06-notes", to: output)
+        await snap("06-notes", to: output)
 
         model.sidebarSelection = .all
         model.selectedItemID = nil
         await pause(2)
-        snap("07-tout", to: output)
+        await snap("07-tout", to: output)
 
         model.lock()
         await pause(2)
-        snap("08-verrouille", to: output)
+        await snap("08-verrouille", to: output)
         model.forgetVault()
     }
 
@@ -98,9 +100,20 @@ enum DemoScreenshots {
     }
 
     /// Capture de la fenêtre entière (barre de titre et barre d'outils comprises).
-    private static func snap(_ name: String, to directory: URL) {
+    ///
+    /// Deux captures : l'une faite par l'app elle-même (qui ne rend pas toujours
+    /// les matériaux translucides), l'autre demandée au script de CI, qui lance
+    /// `screencapture` sur la fenêtre : l'app dépose un fichier `.request`
+    /// contenant le numéro de fenêtre et attend que le script l'efface.
+    private static func snap(_ name: String, to directory: URL) async {
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
               let content = window.contentView else { return }
+        let request = directory.appendingPathComponent("\(name).request")
+        try? String(window.windowNumber).write(to: request, atomically: true, encoding: .utf8)
+        for _ in 0..<40 where FileManager.default.fileExists(atPath: request.path) {
+            await pause(0.2)
+        }
+        try? FileManager.default.removeItem(at: request)
         let view = content.superview ?? content
         let bounds = view.bounds
         guard let representation = view.bitmapImageRepForCachingDisplay(in: bounds) else { return }
