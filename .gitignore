@@ -1,0 +1,32 @@
+# --- macOS ---
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# --- Xcode / SwiftPM ---
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.xcarchive
+*.dSYM/
+# Package.resolved n'est PAS exclu : il fige les versions des dépendances
+
+# --- Secrets ---
+.env
+.env.*
+*.pem
+*.key
+*.p12
+id_rsa*
+id_ed25519*
+
+# --- Coffres et données de test ---
+*.vault
+*.lockbackup
+TestVaults/
+test-vaults/
+tmp/
