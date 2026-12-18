@@ -116,7 +116,7 @@ enum DemoScreenshots {
     /// `screencapture` sur la fenêtre : l'app dépose un fichier `.request`
     /// contenant le numéro de fenêtre et attend que le script l'efface.
     private static func snap(_ name: String, to directory: URL) async {
-        log("\(name) : \(NSApp.windows.count) fenêtre(s), écran \(model?.screen.map { "\($0)" } ?? "?")")
+        log("\(name) : \(NSApp.windows.count) fenêtre(s), écran \(model.map { "\($0.screen)" } ?? "?")")
         var found = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })
         for _ in 0..<20 where found == nil {
             await pause(0.5)
