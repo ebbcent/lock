@@ -98,13 +98,20 @@ jobs:
             for req in "$shots"/*.request; do
               [ -f "$req" ] || continue
               name=$(basename "$req" .request)
-              screencapture -x -o -l"$(cat "$req")" "screenshots/$name-ecran.png" || echo "screencapture a échoué pour $name"
+              # perl alarm : délai maximal de 15 s (pas de commande timeout sur macOS)
+              perl -e 'alarm 15; exec @ARGV' screencapture -x -o -l"$(cat "$req")" "screenshots/$name-ecran.png" \
+                || echo "screencapture a échoué pour $name"
               rm -f "$req"
             done
             sleep 0.2
           done
-          kill "$pid" 2>/dev/null || true
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "L'app ne s'est pas arrêtée : capture de l'écran entier pour diagnostic"
+            perl -e 'alarm 15; exec @ARGV' screencapture -x screenshots/zz-diagnostic-ecran.png || true
+            kill "$pid" 2>/dev/null || true
+          fi
           cat demo.log || true
+          ls -la "$shots" || true
           find "$shots" -name '*.png' -exec cp {} screenshots/ \; 2>/dev/null || true
           ls -la screenshots
 

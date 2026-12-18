@@ -13,7 +13,11 @@ import SwiftUI
 /// GitHub Actions, sans Mac.
 @MainActor
 enum DemoScreenshots {
+    private static weak var model: AppModel?
+
     static func run(_ model: AppModel) async {
+        self.model = model
+        log("démarrage")
         let output = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("demo-screenshots", isDirectory: true)
         try? FileManager.default.removeItem(at: output)
@@ -23,7 +27,7 @@ enum DemoScreenshots {
         let vaultURL = workDir.appendingPathComponent("Coffre de démonstration.vault")
         defer {
             try? FileManager.default.removeItem(at: workDir)
-            print("DEMO_SCREENSHOTS_DIR=\(output.path)")
+            log("terminé : \(output.path)")
             NSApp.terminate(nil)
         }
 
@@ -36,6 +40,7 @@ enum DemoScreenshots {
         await snap("02-creation", to: output)
 
         let fast = Argon2idParameters(opsLimit: 1, memLimitBytes: 8 << 20)
+        log("création du coffre")
         await model.createVault(at: vaultURL, password: "mot-de-passe-fictif-demo", parameters: fast)
         await pause()
         await snap("03-cle-de-recuperation", to: output)
@@ -95,6 +100,11 @@ enum DemoScreenshots {
         model.forgetVault()
     }
 
+    /// Journal non mis en tampon (la sortie standard l'est quand elle est redirigée).
+    private static func log(_ message: String) {
+        FileHandle.standardError.write(Data("[demo] \(message)\n".utf8))
+    }
+
     private static func pause(_ seconds: Double = 1.5) async {
         try? await Task.sleep(for: .seconds(seconds))
     }
@@ -106,8 +116,16 @@ enum DemoScreenshots {
     /// `screencapture` sur la fenêtre : l'app dépose un fichier `.request`
     /// contenant le numéro de fenêtre et attend que le script l'efface.
     private static func snap(_ name: String, to directory: URL) async {
-        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }),
-              let content = window.contentView else { return }
+        log("\(name) : \(NSApp.windows.count) fenêtre(s), écran \(model?.screen.map { "\($0)" } ?? "?")")
+        var found = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })
+        for _ in 0..<20 where found == nil {
+            await pause(0.5)
+            found = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })
+        }
+        guard let window = found, let content = window.contentView else {
+            log("\(name) : aucune fenêtre visible")
+            return
+        }
         let request = directory.appendingPathComponent("\(name).request")
         try? String(window.windowNumber).write(to: request, atomically: true, encoding: .utf8)
         for _ in 0..<40 where FileManager.default.fileExists(atPath: request.path) {

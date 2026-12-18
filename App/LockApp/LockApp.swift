@@ -52,6 +52,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { Self.protect(window) }
         }
         NSApp.windows.forEach(Self.protect)
+        #if DEBUG
+        if CommandLine.arguments.contains("-demo-screenshots") {
+            FileHandle.standardError.write(Data("[demo] lancement terminé, \(NSApp.windows.count) fenêtre(s)\n".utf8))
+        }
+        #endif
     }
 
     /// Pas de restauration de fenêtre, et fenêtre exclue des captures d'écran
@@ -59,6 +64,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor
     static func protect(_ window: NSWindow) {
         window.isRestorable = false
+        #if DEBUG
+        // Mode démonstration (données fictives) : la fenêtre doit pouvoir être
+        // capturée par l'outil système.
+        if CommandLine.arguments.contains("-demo-screenshots") { return }
+        #endif
         window.sharingType = .none
     }
 
