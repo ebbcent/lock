@@ -266,11 +266,17 @@ struct Commands {
         text.count >= width ? text + " " : text + String(repeating: " ", count: width - text.count)
     }
 
+    /// Taille lisible en unités décimales (o, ko, Mo, Go), virgule décimale.
     private func formatSize(_ size: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.locale = Locale(identifier: "fr_FR")
-        return formatter.string(fromByteCount: size)
+        if size < 1000 { return "\(size) o" }
+        var value = Double(size)
+        for unit in ["ko", "Mo", "Go", "To"] {
+            value /= 1000
+            if value < 1000 || unit == "To" {
+                return String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",") + " " + unit
+            }
+        }
+        return "\(size) o"
     }
 
     private func formatDate(_ date: Date) -> String {
