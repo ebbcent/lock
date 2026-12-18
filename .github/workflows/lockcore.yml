@@ -36,6 +36,11 @@ jobs:
       - name: Tester
         run: swift test
 
+      - name: Tests de bout en bout de l'outil lock
+        run: |
+          swift build --product lock
+          Scripts/cli-e2e.sh "$(swift build --show-bin-path)/lock"
+
       - name: Afficher les versions résolues des dépendances
         if: always()
         run: cat Package.resolved || true
