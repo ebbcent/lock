@@ -4,8 +4,8 @@ Coffre-fort local et chiffré pour macOS, pour un usage personnel : documents, s
 (clés API, fichiers `.env`, clés SSH, phrases de récupération, codes 2FA) et notes.
 Aucun compte, aucun cloud, aucune connexion réseau.
 
-> **État : étape 1 sur 4.** Seul le noyau cryptographique (`LockCore`) existe.
-> Il n'y a encore ni outil en ligne de commande ni application.
+> **État : étape 2 sur 4.** Le noyau cryptographique et l'outil en ligne de commande
+> `lock` fonctionnent. L'application macOS (SwiftUI) est l'étape 3.
 
 ## Architecture
 
@@ -19,11 +19,17 @@ LockCore/                  Paquet Swift : noyau cryptographique, testable avec `
     VaultKeyring.swift     En-tête du coffre, clé maître, mot de passe, récupération
     RecoveryKey.swift      Clé de récupération affichable (base32 avec contrôle)
     ByteStreams.swift      Lecture et écriture par descripteur de fichier, sans copie intermédiaire
-  Tests/LockCoreTests/     Vecteurs connus, altérations, troncatures, nonces
+    Vault.swift            Coffre : dossier, index chiffré, ajout, extraction, suppression, vérification
+    VaultIndex.swift       Éléments du coffre (documents, secrets, notes)
+    FileSystem.swift       Écritures atomiques, verrou du dossier
+  Sources/LockCLI/         Outil en ligne de commande `lock`
+  Tests/LockCoreTests/     Vecteurs connus, altérations, troncatures, nonces, coffre
+  Scripts/cli-e2e.sh       Tests de bout en bout de l'outil
 ```
 
-Coffre prévu (étape 2) : un dossier contenant l'en-tête (`header.json`, sans secret), un index
-chiffré et un fichier chiffré par élément, nommé par un identifiant aléatoire.
+Un coffre est un dossier `Nom.vault/` : un en-tête sans secret (`header.json`), un index
+chiffré (`index.enc`) et un fichier chiffré par élément (`objects/`), nommé par un identifiant
+aléatoire.
 
 Détails et justifications : [DECISIONS.md](DECISIONS.md). Ce qui est protégé et ce qui ne
 l'est pas : [THREAT_MODEL.md](THREAT_MODEL.md).
@@ -50,8 +56,41 @@ swift test
 
 Les tests tournent aussi automatiquement sur GitHub Actions (macOS) à chaque poussée.
 
+## Outil en ligne de commande
+
+```bash
+cd LockCore && swift build -c release --product lock
+```
+
+L'exécutable se trouve ensuite dans `LockCore/.build/release/lock`. Exemples :
+
+```bash
+lock create ~/Coffres/Perso.vault
+```
+
+```bash
+lock add ~/Coffres/Perso.vault ~/Documents/scan.pdf --name "Passeport" --tag papiers
+```
+
+```bash
+lock add-secret ~/Coffres/Perso.vault --name "Clé API météo"
+```
+
+```bash
+lock list ~/Coffres/Perso.vault
+```
+
+```bash
+lock extract ~/Coffres/Perso.vault "Clé API météo"
+```
+
+`lock help` liste toutes les commandes : `add-note`, `remove`, `check`, `passwd`,
+`recover` et `benchmark`. Le mot de passe est toujours demandé de façon masquée.
+
 ## Limites connues
 
 - Le mot de passe perdu sans la clé de récupération, ce sont des données perdues : il n'existe aucune porte dérobée.
 - L'effacement de la mémoire n'est garanti que pour les tampons de libsodium (voir THREAT_MODEL.md).
 - Le nombre de fichiers et leurs tailles approximatives restent visibles sans la clé.
+- `lock add` laisse le fichier d'origine en clair sur le disque, et `lock extract --out` écrit un fichier en clair : à supprimer toi-même.
+- Une ancienne version du coffre remise en place (retour en arrière) n'est pas détectée.

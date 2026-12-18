@@ -1,7 +1,7 @@
 # Modèle de menace
 
 Document honnête : ce qui est protégé, ce qui ne l'est pas. Mis à jour à chaque étape.
-**État actuel : étape 1 (noyau cryptographique seul).** Les protections propres à
+**État actuel : étape 2 (noyau et outil en ligne de commande).** Les protections propres à
 l'application (verrouillage automatique, presse-papiers, Quick Look, Touch ID) ne sont
 pas encore écrites.
 
@@ -20,6 +20,8 @@ de récupération**.
 | Modification d'un fichier, d'un bloc ou de l'en-tête | Chiffrement authentifié : refus avec un message clair |
 | Troncature, permutation de blocs, ajout en fin de fichier | Étiquette FINAL et compteur interne de `secretstream` |
 | Substitution d'un fichier chiffré par un autre | Identifiants du coffre et du fichier dans les données associées |
+| Index d'un autre coffre, ou index altéré | Index authentifié et lié à l'identifiant du coffre |
+| Spotlight | Marqueur `.metadata_never_index`, et rien de lisible à indexer de toute façon |
 | Baisse des paramètres Argon2id dans l'en-tête | Paramètres authentifiés ; bornes maximales contre l'épuisement de la mémoire |
 
 ## Ce qui reste visible sans la clé
@@ -30,6 +32,10 @@ de récupération**.
 
 ## Menaces NON couvertes
 
+- **Retour en arrière** : quelqu'un qui peut écrire dans le dossier peut remettre une *ancienne* version, intacte, de l'index ou d'un élément (par exemple depuis une sauvegarde), et ainsi faire réapparaître un élément supprimé ou une ancienne version. C'est indétectable sans état de référence hors du coffre. Piste pour l'étape 4 : un compteur gardé dans le Trousseau.
+- **Fichier d'origine** : `lock add` ne supprime pas le fichier ajouté, qui reste en clair sur le disque. Sur un SSD avec APFS, l'effacement sûr d'un fichier n'est pas garanti.
+- **Fichiers extraits** : `lock extract --out` écrit en clair sur le disque (permissions 0600), à ta demande explicite. Il faut les supprimer après usage. La sortie standard évite d'écrire un fichier.
+- **Historique du shell** : les chemins et les noms tapés dans une commande (`lock add ~/passeport.pdf --name …`) restent dans l'historique du terminal. Les secrets eux-mêmes passent par une saisie masquée (`add-secret`).
 - **Mac déverrouillé et compromis** : un logiciel malveillant qui tourne avec tes droits peut lire la mémoire de l'app pendant que le coffre est ouvert, voler les fichiers déchiffrés ou intercepter le mot de passe.
 - **Enregistreur de frappe** (logiciel ou matériel) : il capture le mot de passe maître.
 - **Quelqu'un devant le Mac pendant que le coffre est ouvert.** Le verrouillage automatique (étape 4) réduira cette fenêtre sans la supprimer.

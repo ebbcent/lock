@@ -96,3 +96,53 @@ sans aucun secret.
 Commit libsodium consulté : `023f833ec9e4dc4c2104ac0d45071a0add715f4d` (branche `stable`).
 Les vecteurs de la RFC 9106 ne sont pas utilisés : ils font intervenir une clé secrète et des
 données associées que l'API de haut niveau de libsodium n'expose pas.
+
+---
+
+## D10 — Organisation du coffre sur le disque (étape 2)
+
+```
+Nom.vault/
+  header.json            en-tête, sans secret
+  index.enc              index chiffré (noms, tags, dates, types, tailles)
+  objects/<id>.enc       un fichier chiffré par élément, nommé par 32 octets aléatoires
+  .metadata_never_index  demande à Spotlight de ne pas indexer le dossier
+  .lock                  verrou (flock) contre deux ouvertures simultanées
+```
+
+- Dossiers en permissions 0700, fichiers en 0600.
+- L'index est chiffré avec XChaCha20-Poly1305, sous la clé d'index et avec l'identifiant du coffre en données associées : l'index d'un autre coffre est refusé.
+- À la lecture de l'index, chaque identifiant doit faire exactement 64 caractères hexadécimaux, puisqu'il sert à construire un chemin : ni « / » ni « .. » ne sont possibles.
+
+## D11 — Écritures atomiques et ordre des opérations
+
+- Chaque écriture passe par un fichier temporaire du même dossier, qui contient du contenu **déjà chiffré**, puis `F_FULLFSYNC` (sur macOS, un simple `fsync` ne garantit pas l'écriture physique) et un renommage atomique.
+- **Ajout** : le contenu chiffré est écrit d'abord, l'index ensuite. Une panne laisse au pire un orphelin, que `check` signale.
+- **Suppression** : l'index d'abord, le fichier ensuite. Même conséquence en cas de panne.
+- **Extraction vers un fichier** : création exclusive (aucun écrasement), permissions 0600, suppression du fichier si le déchiffrement échoue. Cela traite la limite notée en D6.
+
+## D12 — Outil en ligne de commande sans session
+
+Chaque commande ouvre le coffre, agit, efface la clé et se termine. Aucun agent ne garde la clé
+en mémoire entre deux commandes : ce serait une surface d'attaque en plus, alors que l'app
+(étape 3) couvrira l'usage quotidien. En contrepartie, chaque commande redemande le mot de passe
+et refait la dérivation Argon2id.
+
+- **Saisie du mot de passe** : sur `/dev/tty`, écho désactivé, octet par octet dans une mémoire protégée, sans passer par une `String`. L'écho est rétabli en cas de Ctrl-C. Le mot de passe n'est **jamais** accepté en argument, où il serait visible dans la liste des processus.
+- **`--password-stdin`** : réservé aux tests automatisés.
+- **Analyseur d'arguments écrit à la main** (environ 80 lignes) plutôt que swift-argument-parser : une dépendance de moins (règle 9). Toute option inconnue est refusée.
+- **Nouveau mot de passe** : 8 caractères au minimum, avertissement en dessous de 12.
+
+## D13 — Normalisation du mot de passe déplacée dans la dérivation
+
+La normalisation NFC (D5) est désormais appliquée dans `PasswordKDF.deriveKey`, quelle que soit
+l'origine du mot de passe : octets bruts saisis au terminal, ou `String` de l'interface. Un mot de
+passe entièrement ASCII est recopié sans passer par une `String` ; des octets qui ne sont pas de
+l'UTF-8 valide sont gardés tels quels.
+
+## D14 — Calibrage d'Argon2id : mesure sur GitHub, pas encore sur ton Mac
+
+`lock benchmark` sur l'exécuteur `macos-15` de GitHub (machine virtuelle, plus lente qu'un Mac
+récent) : 64 Mio / 2 passes, 0,07 s ; 256 Mio / 3 passes, 0,67 s ; **1 Gio / 4 passes, 4,57 s**.
+Le réglage par défaut est conservé en attendant une mesure sur ton Mac. S'il dépasse nettement
+2 secondes là aussi, on choisira un intermédiaire, par exemple 512 Mio et 3 passes.
