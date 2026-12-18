@@ -51,6 +51,18 @@ public final class SecureBytes {
         }
     }
 
+    /// Mot de passe normalisé en NFC, quelle que soit sa provenance (saisie au
+    /// terminal en octets bruts, ou `String` de l'interface). Un mot de passe
+    /// entièrement ASCII est recopié tel quel, sans passer par une `String`.
+    /// Des octets qui ne sont pas de l'UTF-8 valide sont gardés tels quels.
+    func normalizedPassword() -> SecureBytes {
+        let isASCII = withUnsafeBytes { buffer in buffer.allSatisfy { $0 < 0x80 } }
+        if isASCII { return SecureBytes(copying: UnsafeRawBufferPointer(start: pointer, count: count)) }
+        let text = withUnsafeBytes { String(bytes: $0, encoding: .utf8) }
+        guard let text else { return SecureBytes(copying: UnsafeRawBufferPointer(start: pointer, count: count)) }
+        return SecureBytes(normalizedUTF8: text)
+    }
+
     /// Octets aléatoires.
     public static func random(count: Int) -> SecureBytes {
         let bytes = SecureBytes(count: count)

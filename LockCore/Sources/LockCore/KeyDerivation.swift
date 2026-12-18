@@ -23,6 +23,18 @@ public struct Argon2idParameters: Codable, Equatable {
     static let maxOpsLimit: UInt64 = 64
     static let maxMemLimitBytes: UInt64 = 4 << 30
 
+    /// Mesure la durée d'une dérivation avec ces paramètres sur la machine
+    /// courante (mot de passe et sel fictifs), pour calibrer le coffre.
+    public func measure() throws -> TimeInterval {
+        let start = Date()
+        _ = try PasswordKDF.deriveKey(
+            password: SecureBytes(normalizedUTF8: "mesure-fictive"),
+            salt: Sodium.randomData(count: PasswordKDF.saltLength),
+            parameters: self
+        )
+        return Date().timeIntervalSince(start)
+    }
+
     func validate() throws {
         let minOps = UInt64(crypto_pwhash_argon2id_opslimit_min())
         let minMem = UInt64(crypto_pwhash_argon2id_memlimit_min())
@@ -46,7 +58,8 @@ enum PasswordKDF {
         length: Int = 32
     ) throws -> SecureBytes {
         try parameters.validate()
-        return try deriveKeyUnchecked(password: password, salt: salt, parameters: parameters, length: length)
+        let normalized = password.normalizedPassword()
+        return try deriveKeyUnchecked(password: normalized, salt: salt, parameters: parameters, length: length)
     }
 
     /// Sans contrôle des bornes : utilisé par les tests de vecteurs connus,
