@@ -65,7 +65,7 @@ Les tests tournent aussi automatiquement sur GitHub Actions (macOS) à chaque po
 
 ## Application macOS
 
-L'app est compilée sur GitHub Actions (macOS 26, Xcode 26) à chaque poussée. Le job `app`
+L'app est compilée sur GitHub Actions (macOS 15, avec Xcode 26 et son SDK) à chaque poussée. Le job `app`
 publie deux artefacts : **Lock-app** (`Lock.zip`, l'app prête à lancer) et **captures-ecran**
 (captures prises automatiquement avec des données fictives).
 

@@ -52,7 +52,10 @@ jobs:
   app:
     # Compile l'app SwiftUI, prend des captures d'écran avec des données
     # fictives et publie l'app (signature ad hoc) en artefact.
-    runs-on: macos-26
+    # macos-15 plutôt que macos-26 : les machines macOS 26 de GitHub sont souvent
+    # indisponibles. L'app est compilée avec le SDK de Xcode 26 (le plus récent
+    # présent), donc elle prend l'apparence de macOS 26 sur un Mac à jour.
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Récupérer le dépôt
@@ -61,8 +64,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Versions des outils
+      - name: Choisir Xcode 26
         run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)
+          echo "Xcode retenu : $xcode"
+          sudo xcode-select -s "$xcode"
           sw_vers
           xcodebuild -version
 

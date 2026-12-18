@@ -150,7 +150,8 @@ Le réglage par défaut est conservé en attendant une mesure sur ton Mac. S'il 
 ## D15 — Application SwiftUI compilée sur GitHub, projet décrit par XcodeGen (étape 3)
 
 Pas de Xcode sur ta machine : le projet Xcode n'est pas versionné, il est généré à partir de
-`App/project.yml` par XcodeGen sur l'exécuteur `macos-26` de GitHub (Xcode 26), puis compilé
+`App/project.yml` par XcodeGen sur l'exécuteur `macos-15` de GitHub avec Xcode 26 (les machines
+`macos-26` étaient trop souvent indisponibles), puis compilé
 avec `xcodebuild`. L'app cible macOS 14 et prend l'apparence de la version de macOS installée.
 
 - **Sandbox** avec deux droits seulement : accès aux fichiers choisis par toi, signets pour
