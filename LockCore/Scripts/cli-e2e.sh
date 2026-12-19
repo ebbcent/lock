@@ -128,9 +128,9 @@ printf 'mauvais-mot-de-passe\n' | "$BIN" restore "$B" "$R" --password-stdin >/de
 set -e
 [ ! -e "$R" ] || fail "dossier partiel laissé après un refus"
 printf '%s\n' "$PW3" | "$BIN" restore "$B" "$R" --password-stdin
-printf '%s\n' "$PW3" | "$BIN" extract "$R" "Doc fictif" --out "$WORK/restaure.bin" --password-stdin 2>/dev/null
-cmp -s "$WORK/document-fictif.bin" "$WORK/restaure.bin" || fail "contenu restauré différent"
-rm -rf "$R" "$WORK/restaure.bin"
+printf '%s\n' "$PW3" | "$BIN" extract "$R" "Secret fictif" --out - --password-stdin 2>/dev/null | grep -q "SECRET_FICTIF=123" || fail "contenu restauré différent"
+printf '%s\n' "$PW3" | "$BIN" check "$R" --password-stdin | grep -q "Coffre intact" || fail "check du coffre restauré"
+rm -rf "$R"
 cp "$B" "$WORK/alteree.lockbackup"
 flip_byte "$WORK/alteree.lockbackup" $(( $(stat -f %z "$B") / 2 ))
 set +e
