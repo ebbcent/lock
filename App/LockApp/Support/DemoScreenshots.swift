@@ -94,9 +94,15 @@ enum DemoScreenshots {
         await pause(2)
         await snap("07-tout", to: output)
 
+        let mainWindow = NSApp.windows.first { $0.isVisible && $0.contentView != nil }
+        NSApp.activate(ignoringOtherApps: true)
         NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         await pause(2)
-        let settings = NSApp.windows.first { $0.isVisible && $0.identifier?.rawValue.contains("Settings") == true }
+        for window in NSApp.windows {
+            log("fenêtre : « \(window.title) », id \(window.identifier?.rawValue ?? "-"), visible \(window.isVisible)")
+        }
+        let settings = NSApp.windows.first { $0.isVisible && $0 !== mainWindow && $0.contentView != nil && $0.frame.width > 200 }
+        log(settings == nil ? "fenêtre Réglages introuvable" : "fenêtre Réglages trouvée")
         await snap("08-reglages", to: output, window: settings)
         settings?.close()
 
@@ -188,10 +194,10 @@ enum DemoScreenshots {
     /// contenant le numéro de fenêtre et attend que le script l'efface.
     private static func snap(_ name: String, to directory: URL, window preferred: NSWindow? = nil) async {
         log("\(name) : \(NSApp.windows.count) fenêtre(s), écran \(model.map { "\($0.screen)" } ?? "?")")
-        var found = preferred ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.identifier?.rawValue.contains("Settings") != true })
+        var found = preferred ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.frame.width >= 820 })
         for _ in 0..<20 where found == nil {
             await pause(0.5)
-            found = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.identifier?.rawValue.contains("Settings") != true })
+            found = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.frame.width >= 820 })
         }
         guard let window = found, let content = window.contentView else {
             log("\(name) : aucune fenêtre visible")
