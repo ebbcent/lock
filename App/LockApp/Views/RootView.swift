@@ -28,6 +28,9 @@ struct RootView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        #if DEBUG
+        .modifier(DemoSettingsOpener())
+        #endif
         .animation(.smooth(duration: 0.25), value: model.toast)
         .animation(.smooth(duration: 0.2), value: model.screen)
         .sheet(item: Binding(
@@ -47,6 +50,19 @@ struct RootView: View {
         }
     }
 }
+
+#if DEBUG
+/// Mode démonstration : ouvre la fenêtre Réglages sur demande (depuis macOS 14,
+/// seule l'action SwiftUI `openSettings` le permet en dehors du menu).
+struct DemoSettingsOpener: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+
+    func body(content: Content) -> some View {
+        content.onChange(of: model.demoSettingsRequest) { openSettings() }
+    }
+}
+#endif
 
 /// URL utilisable comme élément de feuille (`sheet(item:)`).
 struct IdentifiedURL: Identifiable {

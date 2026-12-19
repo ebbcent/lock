@@ -96,7 +96,7 @@ enum DemoScreenshots {
 
         let mainWindow = NSApp.windows.first { $0.isVisible && $0.contentView != nil }
         NSApp.activate(ignoringOtherApps: true)
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        model.demoSettingsRequest += 1
         await pause(2)
         for window in NSApp.windows {
             log("fenêtre : « \(window.title) », id \(window.identifier?.rawValue ?? "-"), visible \(window.isVisible)")

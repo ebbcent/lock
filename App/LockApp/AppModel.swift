@@ -42,6 +42,10 @@ final class AppModel {
     var backupToRestore: URL?
     /// Dernier verrouillage automatique, pour l'expliquer sur l'écran de déverrouillage.
     var lastAutoLockReason: String?
+    #if DEBUG
+    /// Mode démonstration : incrémenté pour ouvrir la fenêtre Réglages.
+    var demoSettingsRequest = 0
+    #endif
 
     var sidebarSelection: SidebarItem? = .kind(.document)
     var selectedItemID: VaultItem.ID?
