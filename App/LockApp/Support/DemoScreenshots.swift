@@ -94,10 +94,81 @@ enum DemoScreenshots {
         await pause(2)
         await snap("07-tout", to: output)
 
-        model.lock()
+        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         await pause(2)
-        await snap("08-verrouille", to: output)
+        let settings = NSApp.windows.first { $0.isVisible && $0.identifier?.rawValue.contains("Settings") == true }
+        await snap("08-reglages", to: output, window: settings)
+        settings?.close()
+
+        await runChecks(model, password: "mot-de-passe-fictif-demo", workDir: workDir, output: output)
+        model.lock()
         model.forgetVault()
+    }
+
+    // MARK: - Vérifications automatiques (verdict lu par la CI)
+
+    private static var passed = 0
+    private static var failed = 0
+
+    private static func check(_ condition: Bool, _ label: String) {
+        if condition { passed += 1 } else { failed += 1 }
+        log("TEST \(condition ? "OK" : "ÉCHEC") : \(label)")
+    }
+
+    private static func runChecks(_ model: AppModel, password: String, workDir: URL, output: URL) async {
+        // 1. Inactivité : délai ramené à 2 s, puis aucune action pendant 8 s.
+        model.autoLock.overrideDelay = 2
+        await pause(AutoLock.checkInterval + 3)
+        check(!model.isOpen && model.lastAutoLockReason == AutoLock.Reason.inactivity.rawValue,
+              "verrouillage après inactivité")
+        await snap("09-verrouille-auto", to: output)
+        model.autoLock.overrideDelay = nil
+
+        // 2. Mise en veille (notification envoyée dans l'app).
+        await model.unlock(password: password)
+        check(model.isOpen, "déverrouillage")
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: NSWorkspace.shared)
+        await pause(1)
+        check(!model.isOpen && model.lastAutoLockReason == AutoLock.Reason.sleep.rawValue, "verrouillage à la mise en veille")
+
+        // 3. Verrouillage de session : notification système envoyée par un autre
+        //    processus (le script de CI), comme le ferait macOS.
+        await model.unlock(password: password)
+        await requestAction("screenlock", in: output)
+        await pause(2)
+        check(!model.isOpen && model.lastAutoLockReason == AutoLock.Reason.screenLocked.rawValue,
+              "verrouillage de la session (notification distribuée)")
+
+        // 4. Sauvegarde puis restauration dans un nouveau coffre.
+        await model.unlock(password: password)
+        let count = model.items.count
+        let backup = workDir.appendingPathComponent("demo.lockbackup")
+        await model.exportBackup(to: backup)
+        check(FileManager.default.fileExists(atPath: backup.path), "sauvegarde écrite")
+        let restored = workDir.appendingPathComponent("Coffre restauré.vault")
+        let ok = await model.restoreBackup(from: backup, to: restored, secret: password, useRecoveryKey: false)
+        check(ok && model.screen == .unlock && model.vaultURL == restored, "restauration")
+        await model.unlock(password: password)
+        check(model.isOpen && model.items.count == count && count > 0, "contenu du coffre restauré (\(count) éléments)")
+
+        // 5. Nouvelle clé de récupération.
+        await model.regenerateRecoveryKey()
+        check(model.screen == .recoveryKey && model.recoveryKeyIsReplacement, "nouvelle clé de récupération")
+        await pause(1)
+        await snap("10-nouvelle-cle", to: output)
+        model.finishRecoveryKey()
+
+        log("TESTS : \(passed) OK, \(failed) ÉCHEC")
+    }
+
+    /// Demande au script de CI d'exécuter une action, puis attend qu'il l'ait faite.
+    private static func requestAction(_ action: String, in directory: URL) async {
+        let file = directory.appendingPathComponent("\(action).action")
+        try? action.write(to: file, atomically: true, encoding: .utf8)
+        for _ in 0..<150 where FileManager.default.fileExists(atPath: file.path) {
+            await pause(0.2)
+        }
+        try? FileManager.default.removeItem(at: file)
     }
 
     /// Journal non mis en tampon (la sortie standard l'est quand elle est redirigée).
@@ -115,12 +186,12 @@ enum DemoScreenshots {
     /// les matériaux translucides), l'autre demandée au script de CI, qui lance
     /// `screencapture` sur la fenêtre : l'app dépose un fichier `.request`
     /// contenant le numéro de fenêtre et attend que le script l'efface.
-    private static func snap(_ name: String, to directory: URL) async {
+    private static func snap(_ name: String, to directory: URL, window preferred: NSWindow? = nil) async {
         log("\(name) : \(NSApp.windows.count) fenêtre(s), écran \(model.map { "\($0.screen)" } ?? "?")")
-        var found = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })
+        var found = preferred ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.identifier?.rawValue.contains("Settings") != true })
         for _ in 0..<20 where found == nil {
             await pause(0.5)
-            found = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })
+            found = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.identifier?.rawValue.contains("Settings") != true })
         }
         guard let window = found, let content = window.contentView else {
             log("\(name) : aucune fenêtre visible")

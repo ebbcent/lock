@@ -97,8 +97,15 @@ jobs:
           sleep 2
           pid=$(pgrep -f "Lock.app/Contents/MacOS/Lock" | head -n 1)
           echo "pid de l'app : $pid"
-          for i in $(seq 1 600); do
+          for i in $(seq 1 1500); do
             kill -0 "$pid" 2>/dev/null || break
+            for act in "$shots"/*.action; do
+              [ -f "$act" ] || continue
+              case "$(cat "$act")" in
+                screenlock) swift App/Scripts/post-notification.swift com.apple.screenIsLocked || true ;;
+              esac
+              rm -f "$act"
+            done
             for req in "$shots"/*.request; do
               [ -f "$req" ] || continue
               name=$(basename "$req" .request)
@@ -118,6 +125,11 @@ jobs:
           ls -la "$shots" || true
           find "$shots" -name '*.png' -exec cp {} screenshots/ \; 2>/dev/null || true
           ls -la screenshots
+
+      - name: Verdict des tests de l'app (verrouillage, sauvegarde)
+        run: |
+          grep "TEST" demo.log || true
+          grep -q "TESTS : .* OK, 0 ÉCHEC" demo.log || { echo "Tests de l'app en échec ou non exécutés"; exit 1; }
 
       - name: Captures dans le journal (base64, données fictives)
         # Permet de relire les captures sans télécharger l'artefact.
