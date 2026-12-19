@@ -169,6 +169,14 @@ public final class Vault {
         }
     }
 
+    /// Ouvre avec une clé maître déjà obtenue (vérification d'une restauration).
+    static func open(at url: URL, masterKey: MasterKey) throws -> Vault {
+        try open(at: url) { header in
+            guard header.vaultID == masterKey.vaultID else { throw LockError.invalidFormat("clé maître d'un autre coffre") }
+            return masterKey
+        }
+    }
+
     private init(url: URL, header: VaultHeader, masterKey: MasterKey, index: VaultIndex, lockDescriptor: Int32) {
         self.url = url
         self.header = header
@@ -357,6 +365,28 @@ public final class Vault {
         )
         try FileSystem.writeAtomically(try updated.encoded(), to: url.appendingPathComponent(Self.headerName))
         header = updated
+    }
+
+    /// Remplace la clé de récupération par une nouvelle : l'ancienne ne permet
+    /// plus d'ouvrir le coffre. La nouvelle doit être montrée une seule fois.
+    public func regenerateRecoveryKey() throws -> RecoveryKey {
+        try ensureUnlocked()
+        let (updated, recoveryKey) = try VaultKeyring.replaceRecoveryKey(header: header, masterKey: masterKey)
+        try FileSystem.writeAtomically(try updated.encoded(), to: url.appendingPathComponent(Self.headerName))
+        header = updated
+        return recoveryKey
+    }
+
+    /// Éléments nécessaires à une sauvegarde : en-tête, copie de la clé maître,
+    /// index chiffré et fichiers chiffrés des éléments indexés (pas les orphelins).
+    func backupParts() throws -> (header: VaultHeader, masterKey: MasterKey, entries: [ArchiveSource.Entry]) {
+        try ensureUnlocked()
+        var entries = [ArchiveSource.Entry(name: Self.indexName, url: indexURL)]
+        for item in index.items {
+            guard item.hasValidID else { throw VaultError.indexTampered }
+            entries.append(.init(name: "\(Self.objectsName)/\(item.id).enc", url: objectURL(forID: item.id)))
+        }
+        return (header, masterKey, entries)
     }
 
     // MARK: - Vérification

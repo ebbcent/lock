@@ -116,6 +116,40 @@ set -e
 printf '%s\n%s\n' "$RK" "$PW3" | "$BIN" recover "$V" "${FAST[@]}" --password-stdin 2>/dev/null
 printf '%s\n' "$PW3" | "$BIN" list "$V" --password-stdin | grep -q "Secret fictif" || fail "mot de passe après récupération"
 
+step "backup et restore"
+B="$WORK/sauvegarde.lockbackup"
+R="$WORK/Restaure.vault"
+printf '%s\n' "$PW3" | "$BIN" backup "$V" --out "$B" --password-stdin
+[ "$(stat -f %Lp "$B")" = "600" ] || fail "permissions de la sauvegarde"
+grep -q "SECRET_FICTIF" "$B" && fail "secret en clair dans la sauvegarde"
+set +e
+printf '%s\n' "$PW3" | "$BIN" backup "$V" --out "$B" --password-stdin >/dev/null 2>&1; [ $? -eq 1 ] || fail "sauvegarde existante écrasée"
+printf 'mauvais-mot-de-passe\n' | "$BIN" restore "$B" "$R" --password-stdin >/dev/null 2>&1; [ $? -eq 1 ] || fail "mauvais mot de passe accepté"
+set -e
+[ ! -e "$R" ] || fail "dossier partiel laissé après un refus"
+printf '%s\n' "$PW3" | "$BIN" restore "$B" "$R" --password-stdin
+printf '%s\n' "$PW3" | "$BIN" extract "$R" "Doc fictif" --out "$WORK/restaure.bin" --password-stdin 2>/dev/null
+cmp -s "$WORK/document-fictif.bin" "$WORK/restaure.bin" || fail "contenu restauré différent"
+rm -rf "$R" "$WORK/restaure.bin"
+cp "$B" "$WORK/alteree.lockbackup"
+flip_byte "$WORK/alteree.lockbackup" $(( $(stat -f %z "$B") / 2 ))
+set +e
+printf '%s\n' "$PW3" | "$BIN" restore "$WORK/alteree.lockbackup" "$R" --password-stdin >/dev/null 2>&1; [ $? -eq 1 ] || fail "sauvegarde altérée acceptée"
+set -e
+[ ! -e "$R" ] || fail "dossier partiel laissé après une altération"
+
+step "new-recovery-key"
+OUT=$(printf '%s\n' "$PW3" | "$BIN" new-recovery-key "$V" --password-stdin)
+RK2=$(printf '%s\n' "$OUT" | sed -n 's/.*Clé de récupération : \([A-Z2-7-]*\).*/\1/p')
+[ -n "$RK2" ] && [ "$RK2" != "$RK" ] || fail "nouvelle clé de récupération"
+set +e
+printf '%s\n%s\n' "$RK" "$PW3" | "$BIN" recover "$V" "${FAST[@]}" --password-stdin >/dev/null 2>&1; [ $? -eq 1 ] || fail "ancienne clé de récupération encore acceptée"
+set -e
+printf '%s\n' "$RK2" | "$BIN" restore "$B" "$R" --recovery --password-stdin >/dev/null 2>&1 && fail "la sauvegarde ancienne ne doit pas s'ouvrir avec la nouvelle clé" || true
+rm -rf "$R"
+printf '%s\n' "$RK" | "$BIN" restore "$B" "$R" --recovery --password-stdin
+printf '%s\n%s\n' "$RK2" "$PW3" | "$BIN" recover "$V" "${FAST[@]}" --password-stdin 2>/dev/null
+
 step "benchmark"
 "$BIN" benchmark
 

@@ -221,6 +221,49 @@ struct Commands {
         print("Mot de passe changé. La clé de récupération reste valable.")
     }
 
+    func backup(_ args: Arguments) throws {
+        try args.expectPositionals(1)
+        guard let out = args.value("out") else { throw CLIError.usage("--out <fichier.lockbackup> est obligatoire") }
+        let vault = try openVault(args)
+        defer { vault.lock() }
+        let destination = vaultURL(out)
+        try VaultBackup.write(vault, toNewFileAt: destination)
+        print("Sauvegarde chiffrée écrite : \(destination.path)")
+    }
+
+    func restore(_ args: Arguments) throws {
+        try args.expectPositionals(2)
+        let backupURL = vaultURL(try args.positional(0, "fichier de sauvegarde"))
+        let destination = vaultURL(try args.positional(1, "dossier du coffre restauré"))
+        if args.flag("recovery") {
+            let typed = try readPassword("Clé de récupération : ")
+            let text = typed.withUnsafeBytes { String(decoding: $0, as: UTF8.self) }
+            try VaultBackup.restore(from: backupURL, to: destination, recoveryKey: try RecoveryKey(parsing: text))
+        } else {
+            try VaultBackup.restore(from: backupURL, to: destination, password: try readPassword())
+        }
+        print("Coffre restauré et vérifié : \(destination.path)")
+    }
+
+    func newRecoveryKey(_ args: Arguments) throws {
+        try args.expectPositionals(1)
+        let vault = try openVault(args)
+        defer { vault.lock() }
+        let recoveryKey = try vault.regenerateRecoveryKey()
+        print("""
+
+        ┌─ NOUVELLE CLÉ DE RÉCUPÉRATION, affichée une seule fois ────────────
+        │
+        │  Clé de récupération : \(recoveryKey.displayString())
+        │
+        │  L'ancienne clé ne fonctionne plus. Note celle-ci sur papier et
+        │  range-la hors de ton Mac. Sans elle, un mot de passe perdu =
+        │  données perdues, définitivement.
+        └────────────────────────────────────────────────────────────────────
+
+        """)
+    }
+
     func recover(_ args: Arguments) throws {
         try args.expectPositionals(1)
         let url = vaultURL(try args.positional(0, "chemin du coffre"))

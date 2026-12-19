@@ -119,6 +119,20 @@ public final class MasterKey {
         Sodium.randomData(count: 32)
     }
 
+    /// Clé du flux chiffré d'une sauvegarde du coffre entier.
+    func backupKey() throws -> SecureBytes {
+        try HKDF.deriveKey(inputKey: key, salt: vaultID, info: Data("lock/v1/backup".utf8))
+    }
+
+    /// Copie indépendante (l'original et la copie s'effacent séparément).
+    func copy() -> MasterKey {
+        let duplicate = SecureBytes(count: key.count)
+        key.withUnsafeBytes { source in
+            duplicate.withUnsafeMutableBytes { $0.baseAddress!.copyMemory(from: source.baseAddress!, byteCount: source.count) }
+        }
+        return MasterKey(key: duplicate, vaultID: vaultID)
+    }
+
     /// Efface la clé maître immédiatement (verrouillage).
     public func wipe() {
         key.wipe()
@@ -212,6 +226,20 @@ public enum VaultKeyring {
         let passwordKEK = try PasswordKDF.deriveKey(password: newPassword, salt: updated.kdf.salt, parameters: parameters)
         updated.passwordSlot = try AEAD.seal(masterKey.key, key: passwordKEK, associatedData: updated.passwordSlotAD())
         return updated
+    }
+
+    /// Nouvelle clé de récupération : seule la copie enveloppée correspondante
+    /// change. Le mot de passe et les fichiers ne sont pas touchés.
+    public static func replaceRecoveryKey(header: VaultHeader, masterKey: MasterKey) throws -> (VaultHeader, RecoveryKey) {
+        try header.validate()
+        guard masterKey.vaultID == header.vaultID else {
+            throw LockError.invalidFormat("clé maître d'un autre coffre")
+        }
+        let recoveryKey = RecoveryKey.generate()
+        var updated = header
+        let recoveryKEK = try recoveryKeyEncryptionKey(recoveryKey, vaultID: header.vaultID)
+        updated.recoverySlot = try AEAD.seal(masterKey.key, key: recoveryKEK, associatedData: updated.recoverySlotAD())
+        return (updated, recoveryKey)
     }
 
     /// La clé de récupération a déjà 256 bits d'entropie : un HKDF suffit,

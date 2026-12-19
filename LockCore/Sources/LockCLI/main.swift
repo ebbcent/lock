@@ -18,6 +18,9 @@ Utilisation :
   lock check <coffre>                             Vérifie l'intégrité de tout le coffre
   lock passwd <coffre> [--ops N] [--mem-mib M]    Change le mot de passe
   lock recover <coffre>                           Rouvre avec la clé de récupération
+  lock new-recovery-key <coffre>                  Remplace la clé de récupération (l'ancienne ne marche plus)
+  lock backup <coffre> --out <fichier>            Sauvegarde chiffrée du coffre entier (.lockbackup)
+  lock restore <fichier> <nouveau coffre> [--recovery]   Restaure et vérifie une sauvegarde
   lock benchmark                                  Mesure Argon2id sur cette machine
 
 <élément> : nom exact, ou début de l'identifiant (4 caractères au moins).
@@ -42,6 +45,9 @@ let commandTable: [String: (values: Set<String>, flags: Set<String>, run: (Comma
     "passwd": (["ops", "mem-mib"], [], { try $0.passwd($1) }),
     "recover": (["ops", "mem-mib"], [], { try $0.recover($1) }),
     "benchmark": ([], [], { try $0.benchmark($1) }),
+    "backup": (["out"], [], { try $0.backup($1) }),
+    "restore": ([], ["recovery"], { try $0.restore($1) }),
+    "new-recovery-key": ([], [], { try $0.newRecoveryKey($1) }),
 ]
 
 func run() -> Int32 {

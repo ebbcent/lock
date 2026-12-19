@@ -35,6 +35,36 @@ public struct Argon2idParameters: Codable, Equatable {
         return Date().timeIntervalSince(start)
     }
 
+    /// Choisit les paramètres pour la machine courante : on mesure une passe
+    /// avec 1 Gio, puis on garde le réglage le plus fort qui tient dans
+    /// `target` secondes. Jamais en dessous de 256 Mio et 3 passes.
+    public static func calibrated(target: TimeInterval = 2.0) throws -> Argon2idParameters {
+        let onePass = try Argon2idParameters(opsLimit: 1, memLimitBytes: 1 << 30).measure()
+        return choose(onePassAt1GiB: onePass, target: target)
+    }
+
+    /// Règle de choix, séparée de la mesure pour être testée. Le temps
+    /// d'Argon2id est à peu près proportionnel à passes × mémoire.
+    public static func choose(onePassAt1GiB seconds: TimeInterval, target: TimeInterval = 2.0) -> Argon2idParameters {
+        let candidates: [(ops: UInt64, mem: UInt64)] = [
+            (4, 1 << 30), (3, 1 << 30), (3, 512 << 20), (3, 256 << 20),
+        ]
+        for candidate in candidates {
+            let estimate = seconds * Double(candidate.ops) * Double(candidate.mem) / Double(1 << 30)
+            if estimate <= target {
+                return Argon2idParameters(opsLimit: candidate.ops, memLimitBytes: candidate.mem)
+            }
+        }
+        return Argon2idParameters(opsLimit: 3, memLimitBytes: 256 << 20)
+    }
+
+    /// Description lisible, par exemple « 1 Gio, 4 passes ».
+    public var summary: String {
+        let mebibytes = memLimitBytes >> 20
+        let memory = mebibytes >= 1024 && mebibytes % 1024 == 0 ? "\(mebibytes >> 10) Gio" : "\(mebibytes) Mio"
+        return "\(memory), \(opsLimit) passe\(opsLimit > 1 ? "s" : "")"
+    }
+
     func validate() throws {
         let minOps = UInt64(crypto_pwhash_argon2id_opslimit_min())
         let minMem = UInt64(crypto_pwhash_argon2id_memlimit_min())
