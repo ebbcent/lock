@@ -6,6 +6,8 @@ options:
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
+  # Langue de l'app : le français (menus fournis par macOS compris).
+  developmentLanguage: fr
 packages:
   LockCore:
     path: ../LockCore
@@ -29,6 +31,8 @@ targets:
       properties:
         CFBundleDisplayName: Lock
         CFBundleName: Lock
+        CFBundleDevelopmentRegion: fr
+        CFBundleLocalizations: [fr]
         LSApplicationCategoryType: public.app-category.productivity
         LSMinimumSystemVersion: "14.0"
         NSHumanReadableCopyright: ""
