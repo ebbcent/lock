@@ -180,3 +180,48 @@ avec `xcodebuild`. L'app cible macOS 14 et prend l'apparence de la version de ma
   « SPÉCIMEN » dessiné par le code), capture chaque écran puis supprime le coffre. Dans ce mode seulement, la fenêtre n'est pas
   exclue des captures, pour que l'outil `screencapture` du système puisse la photographier.
   Ce code est absent de la version Release.
+
+## D16 — Étape 4 : verrouillage automatique, sauvegarde, clé de récupération, calibrage
+
+- **Verrouillage automatique** (`App/LockApp/Support/AutoLock.swift`) : inactivité mesurée
+  dans l'app (frappes, clics, défilement), délai de 1 minute à 1 heure, 5 minutes par défaut ;
+  verrouillage immédiat à la mise en veille (`NSWorkspace.willSleep`, `screensDidSleep`), au
+  changement d'utilisateur (`sessionDidResignActive`), au verrouillage de session et à
+  l'économiseur d'écran (notifications distribuées `com.apple.screenIsLocked` et
+  `com.apple.screensaver.didstart`, non documentées). Pendant l'affichage de la clé de
+  récupération, l'inactivité seule ne verrouille pas (on la recopie à la main) ; les autres
+  déclencheurs restent actifs. Chaque verrouillage efface la clé maître et le presse-papiers
+  s'il contient une copie de l'app. Testé sur GitHub par le mode démonstration (inactivité,
+  mise en veille simulée, notification de session envoyée par un autre processus).
+- **Sauvegarde `.lockbackup`** (`LockCore/Sources/LockCore/Backup.swift`) : signature
+  `LOCKBAK` 0x01, en-tête du coffre en clair (nécessaire pour déverrouiller), puis archive
+  chiffrée par `FileCipher` avec une clé HKDF dédiée (`lock/v1/backup`) et l'en-tête entier en
+  données associées. L'archive contient l'index et les fichiers déjà chiffrés : ils sont donc
+  chiffrés deux fois, ce qui ne coûte presque rien et protège aussi la structure (nombre et
+  tailles des fichiers). Restauration : uniquement dans un dossier qui n'existe pas, noms de
+  fichiers sur liste blanche, création sans écrasement, puis vérification complète (chaque
+  élément est déchiffré) avant de retirer le marqueur de restauration ; tout échec supprime le
+  dossier. Le coffre restauré garde l'identifiant du coffre d'origine : c'est une copie.
+- **Nouvelle clé de récupération** : seule la copie enveloppée correspondante de la clé maître
+  est remplacée ; ni le mot de passe ni les fichiers ne changent.
+- **Calibrage d'Argon2id** : une passe avec 1 Gio est mesurée (environ 1 seconde sur un Mac
+  récent), puis la règle `Argon2idParameters.choose` garde le premier réglage dont le temps
+  estimé tient en 2 secondes : 1 Gio × 4, 1 Gio × 3, 512 Mio × 3, sinon 256 Mio × 3 (plancher).
+  Appliqué à la création, au changement de mot de passe et à la récupération. L'outil en ligne
+  de commande garde ses options `--ops` et `--mem-mib`.
+- **Icône** : dessin original (bouclier blanc et cadenas sur fond bleu), produit par
+  `App/Scripts/make-icon.py` (Pillow, outil de développement non embarqué).
+
+## D17 — Touch ID reporté, faute de signature Apple
+
+Pour qu'une clé ne sorte du Trousseau qu'après Touch ID, il faut le trousseau « protégé » de
+macOS (contrôle d'accès biométrique), réservé aux apps signées avec un identifiant d'équipe
+Apple. Une app signée *ad hoc*, comme celle-ci, reçoit très probablement l'erreur
+`errSecMissingEntitlement` (−34018) ; non vérifié ici, la CI ne pouvant pas tester Touch ID.
+Une variante qui demande Touch ID puis lit une clé que l'app pourrait lire sans lui a été
+écartée : elle donnerait une fausse impression de sécurité. Pour l'activer plus tard : compte
+développeur Apple (99 $ par an), certificat « Developer ID » dans les secrets GitHub,
+signature et notarisation dans la CI, puis une copie de la clé maître dans le Trousseau, liée
+à cet appareil et protégée par `biometryCurrentSet` (jamais le mot de passe). Le compteur
+anti-retour en arrière dans le Trousseau attend la même signature : avec une signature ad hoc,
+macOS redemanderait l'accès après chaque mise à jour de l'app.

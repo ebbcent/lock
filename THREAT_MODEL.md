@@ -1,9 +1,7 @@
 # Modèle de menace
 
 Document honnête : ce qui est protégé, ce qui ne l'est pas. Mis à jour à chaque étape.
-**État actuel : étape 2 (noyau et outil en ligne de commande).** Les protections propres à
-l'application (verrouillage automatique, presse-papiers, Quick Look, Touch ID) ne sont
-pas encore écrites.
+**État actuel : étape 4 (noyau, outil en ligne de commande, application), sans Touch ID.**
 
 ## Ce que l'on protège
 
@@ -23,6 +21,11 @@ de récupération**.
 | Index d'un autre coffre, ou index altéré | Index authentifié et lié à l'identifiant du coffre |
 | Spotlight | Marqueur `.metadata_never_index`, et rien de lisible à indexer de toute façon |
 | Baisse des paramètres Argon2id dans l'en-tête | Paramètres authentifiés ; bornes maximales contre l'épuisement de la mémoire |
+| Copie ou vol d'une sauvegarde `.lockbackup` | Même protection que le coffre : contenu déjà chiffré, emballé dans un second flux authentifié |
+| Sauvegarde altérée, tronquée, prolongée, ou en-tête échangé | Flux authentifié avec l'en-tête dans les données associées : restauration refusée, aucun dossier partiel laissé |
+| Sauvegarde forgée pour écrire hors du dossier restauré | Seuls `index.enc` et `objects/<64 hex>.enc` sont acceptés ; chaque fichier est créé sans écraser |
+| Coffre laissé ouvert | Verrouillage automatique : inactivité, mise en veille, verrouillage de session, économiseur d'écran, changement d'utilisateur |
+| Clé de récupération exposée (vue, photographiée) | *Nouvelle clé de récupération* : l'ancienne ne déverrouille plus le coffre |
 
 ## Ce qui reste visible sans la clé
 
@@ -32,13 +35,16 @@ de récupération**.
 
 ## Menaces NON couvertes
 
-- **Retour en arrière** : quelqu'un qui peut écrire dans le dossier peut remettre une *ancienne* version, intacte, de l'index ou d'un élément (par exemple depuis une sauvegarde), et ainsi faire réapparaître un élément supprimé ou une ancienne version. C'est indétectable sans état de référence hors du coffre. Piste pour l'étape 4 : un compteur gardé dans le Trousseau.
+- **Retour en arrière** : quelqu'un qui peut écrire dans le dossier peut remettre une *ancienne* version, intacte, de l'index ou d'un élément (par exemple depuis une sauvegarde), et ainsi faire réapparaître un élément supprimé ou une ancienne version. C'est indétectable sans état de référence hors du coffre. Un compteur gardé dans le Trousseau le permettrait ; il est reporté tant que l'app n'a pas de vraie signature Apple (DECISIONS.md, D17).
 - **Fichier d'origine** : `lock add` ne supprime pas le fichier ajouté, qui reste en clair sur le disque. Sur un SSD avec APFS, l'effacement sûr d'un fichier n'est pas garanti.
 - **Fichiers extraits** : `lock extract --out` écrit en clair sur le disque (permissions 0600), à ta demande explicite. Il faut les supprimer après usage. La sortie standard évite d'écrire un fichier.
 - **Historique du shell** : les chemins et les noms tapés dans une commande (`lock add ~/passeport.pdf --name …`) restent dans l'historique du terminal. Les secrets eux-mêmes passent par une saisie masquée (`add-secret`).
 - **Mac déverrouillé et compromis** : un logiciel malveillant qui tourne avec tes droits peut lire la mémoire de l'app pendant que le coffre est ouvert, voler les fichiers déchiffrés ou intercepter le mot de passe.
 - **Enregistreur de frappe** (logiciel ou matériel) : il capture le mot de passe maître.
-- **Quelqu'un devant le Mac pendant que le coffre est ouvert.** Le verrouillage automatique (étape 4) réduira cette fenêtre sans la supprimer. Dans l'app, le coffre se verrouille avec ⌘L et à la fermeture de la fenêtre.
+- **Quelqu'un devant le Mac pendant que le coffre est ouvert.** Le verrouillage automatique réduit cette fenêtre sans la supprimer : pendant le délai d'inactivité choisi (5 minutes par défaut), le coffre reste ouvert. Verrouille avec ⌘L en partant.
+- **Signal de verrouillage de session** : il repose sur une notification système non documentée (`com.apple.screenIsLocked`). Si une version future de macOS la supprime, le verrouillage à la mise en veille, au changement d'utilisateur et après inactivité resterait en place.
+- **Anciennes sauvegardes** : une sauvegarde garde l'en-tête de son époque. Après un changement de mot de passe ou une nouvelle clé de récupération, une ancienne sauvegarde s'ouvre toujours avec l'**ancien** mot de passe ou l'**ancienne** clé. Si l'un d'eux a fuité, supprime les anciennes sauvegardes et refais-en une. Restaurer une ancienne sauvegarde est aussi, par nature, un retour en arrière.
+- **Touch ID** : non disponible (pas de signature Apple, voir DECISIONS.md, D17). Le mot de passe reste le seul moyen de déverrouiller, avec la clé de récupération.
 - **Mot de passe faible** : Argon2id ralentit les essais mais ne rend pas sûr un mot de passe devinable.
 - **Perte du mot de passe ET de la clé de récupération** : les données sont définitivement perdues. C'est voulu.
 - **Mémoire vive** : seuls les tampons de libsodium sont verrouillés en RAM et effacés. Les copies faites par Swift (`String`, `Data`) et par SwiftUI (champ de saisie du mot de passe) ne peuvent pas être effacées de façon fiable et peuvent persister en mémoire, ou dans une image de mise en veille prolongée si le disque n'est pas chiffré. **FileVault est fortement recommandé.**

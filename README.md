@@ -4,9 +4,10 @@ Coffre-fort local et chiffré pour macOS, pour un usage personnel : documents, s
 (clés API, fichiers `.env`, clés SSH, phrases de récupération, codes 2FA) et notes.
 Aucun compte, aucun cloud, aucune connexion réseau.
 
-> **État : étape 3 sur 4.** Le noyau cryptographique, l'outil en ligne de commande `lock`
-> et l'application macOS (SwiftUI) fonctionnent. Restent à l'étape 4 : Touch ID, verrouillage
-> automatique, export et import du coffre entier, icône.
+> **État : étape 4 sur 4, sans Touch ID.** Noyau cryptographique, outil en ligne de commande
+> `lock` et application macOS : verrouillage automatique, sauvegarde chiffrée du coffre entier,
+> nouvelle clé de récupération, réglage automatique d'Argon2id, icône. Touch ID attend une vraie
+> signature Apple (voir DECISIONS.md, D17).
 
 ## Architecture
 
@@ -21,6 +22,7 @@ LockCore/                  Paquet Swift : noyau cryptographique, testable avec `
     RecoveryKey.swift      Clé de récupération affichable (base32 avec contrôle)
     ByteStreams.swift      Lecture et écriture par descripteur de fichier, sans copie intermédiaire
     Vault.swift            Coffre : dossier, index chiffré, ajout, extraction, suppression, vérification
+    Backup.swift           Sauvegarde du coffre entier (.lockbackup) et restauration vérifiée
     VaultIndex.swift       Éléments du coffre (documents, secrets, notes)
     FileSystem.swift       Écritures atomiques, verrou du dossier
   Sources/LockCLI/         Outil en ligne de commande `lock`
@@ -29,7 +31,8 @@ LockCore/                  Paquet Swift : noyau cryptographique, testable avec `
 App/                       Application macOS (SwiftUI), décrite par App/project.yml (XcodeGen)
   LockApp/AppModel.swift   État de l'app ; toutes les opérations du coffre hors du fil principal
   LockApp/Views/           Écrans : accueil, création, clé de récupération, déverrouillage, coffre
-  LockApp/Support/         Presse-papiers temporaire, captures de démonstration (version de développement)
+  LockApp/Support/         Verrouillage automatique, presse-papiers temporaire, captures et tests de démonstration
+  LockApp/Assets.xcassets  Icône de l'app, produite par App/Scripts/make-icon.py
 ```
 
 Un coffre est un dossier `Nom.vault/` : un en-tête sans secret (`header.json`), un index
@@ -95,6 +98,23 @@ seulement ; copier un secret dans le presse-papiers (effacé après 30 secondes,
 aux autres appareils) ; exporter un élément ; vérifier l'intégrité du coffre ; changer le mot de
 passe ou le réinitialiser avec la clé de récupération.
 
+Étape 4 :
+
+- **Verrouillage automatique** après inactivité dans l'app (5 minutes par défaut, réglable dans
+  *Lock > Réglages…*, ⌘,), et toujours à la mise en veille, au verrouillage de la session, à
+  l'économiseur d'écran, au changement d'utilisateur et à la fermeture de la fenêtre.
+- **Sauvegarde du coffre entier** : menu *Coffre > Exporter une sauvegarde chiffrée…* (⇧⌘E)
+  crée un seul fichier `.lockbackup`, chiffré et authentifié. *Restaurer une sauvegarde…* (menu
+  Coffre, écran d'accueil ou de déverrouillage) recrée un coffre dans un **nouveau** dossier, le
+  vérifie en entier, puis propose de l'ouvrir. Une sauvegarde s'ouvre avec le mot de passe ou la
+  clé de récupération valables **au moment où elle a été faite**.
+- **Nouvelle clé de récupération** : menu *Coffre > Nouvelle clé de récupération…* ; l'ancienne
+  ne fonctionne plus sur le coffre (mais toujours sur les sauvegardes antérieures).
+- **Réglage d'Argon2id pour ton Mac** : à la création du coffre et à chaque changement de mot
+  de passe, l'app mesure ton Mac et garde le réglage le plus fort qui tient en 2 secondes
+  environ (1 Gio et 4 passes au mieux, jamais moins de 256 Mio et 3 passes). Le réglage retenu
+  est visible dans les Réglages.
+
 ## Outil en ligne de commande
 
 ```bash
@@ -123,8 +143,17 @@ lock list ~/Coffres/Perso.vault
 lock extract ~/Coffres/Perso.vault "Clé API météo"
 ```
 
+```bash
+lock backup ~/Coffres/Perso.vault --out ~/Sauvegardes/perso.lockbackup
+```
+
+```bash
+lock restore ~/Sauvegardes/perso.lockbackup ~/Coffres/Perso-restaure.vault
+```
+
 `lock help` liste toutes les commandes : `add-note`, `remove`, `check`, `passwd`,
-`recover` et `benchmark`. Le mot de passe est toujours demandé de façon masquée.
+`recover`, `new-recovery-key`, `backup`, `restore` et `benchmark`. Le mot de passe est
+toujours demandé de façon masquée.
 
 ## Limites connues
 
@@ -134,4 +163,5 @@ lock extract ~/Coffres/Perso.vault "Clé API météo"
 - `lock add` laisse le fichier d'origine en clair sur le disque, et `lock extract --out` écrit un fichier en clair : à supprimer toi-même.
 - Une ancienne version du coffre remise en place (retour en arrière) n'est pas détectée.
 - L'app n'est pas signée par un compte développeur Apple ni notarisée (voir « Application macOS »).
-- Pas encore de verrouillage automatique ni de Touch ID (étape 4) : verrouille avec ⌘L.
+- Pas de Touch ID : il demande une signature par un compte développeur Apple (DECISIONS.md, D17).
+- L'inactivité est mesurée dans l'app : lire un document sans toucher ni clavier ni souris pendant le délai choisi verrouille aussi le coffre.
