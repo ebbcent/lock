@@ -24,6 +24,7 @@ final class AppModel {
     }
 
     static let vaultType = UTType(exportedAs: "io.github.ebbcent.lock.vault")
+    static let backupType = UTType(exportedAs: "io.github.ebbcent.lock.backup")
     private static let bookmarkKey = "dernierCoffre"
 
     var screen: Screen = .welcome
@@ -35,6 +36,12 @@ final class AppModel {
     var toast: String?
     /// Affichée une seule fois après la création, puis oubliée.
     var recoveryKeyText: String?
+    /// La clé affichée remplace une ancienne clé (qui ne fonctionne plus).
+    var recoveryKeyIsReplacement = false
+    /// Sauvegarde choisie, en attente de restauration (feuille dédiée).
+    var backupToRestore: URL?
+    /// Dernier verrouillage automatique, pour l'expliquer sur l'écran de déverrouillage.
+    var lastAutoLockReason: String?
 
     var sidebarSelection: SidebarItem? = .kind(.document)
     var selectedItemID: VaultItem.ID?
@@ -45,13 +52,22 @@ final class AppModel {
     @ObservationIgnored private var accessedURL: URL?
     @ObservationIgnored private let queue = DispatchQueue(label: "lock.coffre", qos: .userInitiated)
     @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var autoLock: AutoLock!
 
     init() {
         if let url = restoreBookmark() {
             vaultURL = url
             screen = .unlock
         }
+        autoLock = AutoLock { [weak self] reason in self?.autoLockFired(reason) }
+        autoLock.pausesInactivity = { [weak self] in self?.screen == .recoveryKey }
+        autoLock.start()
     }
+
+    var isOpen: Bool { vault != nil }
+
+    /// Paramètres Argon2id actuels du coffre ouvert, en clair (aucun secret).
+    var kdfSummary: String? { vault?.header.kdf.parameters.summary }
 
     // MARK: - Listes affichées
 
@@ -88,14 +104,17 @@ final class AppModel {
 
     // MARK: - Création, ouverture, verrouillage
 
-    func createVault(at url: URL, password: String, parameters: Argon2idParameters = .recommended) async {
+    /// `parameters` nil : réglage automatique selon ce Mac (voir DECISIONS.md, D16).
+    func createVault(at url: URL, password: String, parameters: Argon2idParameters? = nil) async {
         let secret = SecureBytes(normalizedUTF8: password)
         do {
+            let chosen = try await kdfParameters(parameters)
             let (vault, recoveryKey) = try await run("Création du coffre…") {
-                try Vault.create(at: url, password: secret, parameters: parameters)
+                try Vault.create(at: url, password: secret, parameters: chosen)
             }
             secret.wipe()
             recoveryKeyText = recoveryKey.displayString()
+            recoveryKeyIsReplacement = false
             attach(vault, at: url)
             screen = .recoveryKey
         } catch {
@@ -107,7 +126,22 @@ final class AppModel {
     /// Après la clé de récupération : elle est retirée de l'état de l'app.
     func finishRecoveryKey() {
         recoveryKeyText = nil
+        recoveryKeyIsReplacement = false
+        autoLock.noteActivity()
         screen = .main
+    }
+
+    /// Remplace la clé de récupération ; la nouvelle s'affiche une seule fois.
+    func regenerateRecoveryKey() async {
+        guard let vault else { return }
+        do {
+            let key = try await run("Nouvelle clé de récupération…") { try vault.regenerateRecoveryKey() }
+            recoveryKeyText = key.displayString()
+            recoveryKeyIsReplacement = true
+            screen = .recoveryKey
+        } catch {
+            show(error)
+        }
     }
 
     func chooseVaultToOpen(_ url: URL) {
@@ -136,11 +170,12 @@ final class AppModel {
         let secret = SecureBytes(normalizedUTF8: newPassword)
         let accessing = url.startAccessingSecurityScopedResource()
         do {
+            let parameters = try await kdfParameters(nil)
             let vault = try await run("Récupération…") { () -> Vault in
                 let key = try RecoveryKey(parsing: text)
                 let vault = try Vault.open(at: url, recoveryKey: key)
                 do {
-                    try vault.changePassword(to: secret)
+                    try vault.changePassword(to: secret, parameters: parameters)
                 } catch {
                     vault.lock()
                     throw error
@@ -169,7 +204,8 @@ final class AppModel {
             // Vérifie l'ancien mot de passe sans rouvrir le coffre (déjà verrouillé par nous).
             let header = vault.header
             try await run("Vérification…") { _ = try VaultKeyring.unlock(header: header, password: currentSecret) }
-            try await run("Changement du mot de passe…") { try vault.changePassword(to: newSecret) }
+            let parameters = try await kdfParameters(nil)
+            try await run("Changement du mot de passe…") { try vault.changePassword(to: newSecret, parameters: parameters) }
             showToast("Mot de passe changé.")
             return true
         } catch {
@@ -180,12 +216,14 @@ final class AppModel {
 
     /// Verrouille : clé effacée, liste vidée, presse-papiers nettoyé s'il contient une de nos copies.
     func lock() {
+        lastAutoLockReason = nil
         vault?.lock()
         vault = nil
         items = []
         selectedItemID = nil
         searchText = ""
         recoveryKeyText = nil
+        recoveryKeyIsReplacement = false
         SecureClipboard.clearIfOwned()
         if let url = accessedURL {
             url.stopAccessingSecurityScopedResource()
@@ -343,6 +381,49 @@ final class AppModel {
         }
     }
 
+    // MARK: - Sauvegarde du coffre entier
+
+    /// Écrit une sauvegarde chiffrée (.lockbackup) à l'emplacement choisi.
+    func exportBackup(to url: URL) async {
+        guard let vault else { return }
+        do {
+            try await run("Sauvegarde du coffre…") {
+                // La fenêtre Enregistrer a déjà demandé confirmation pour remplacer.
+                if FileManager.default.fileExists(atPath: url.path) {
+                    try FileManager.default.removeItem(at: url)
+                }
+                try VaultBackup.write(vault, toNewFileAt: url)
+            }
+            showToast("Sauvegarde chiffrée enregistrée. Elle s'ouvre avec le mot de passe ou la clé de récupération actuels.")
+        } catch {
+            show(error)
+        }
+    }
+
+    /// Restaure une sauvegarde dans un nouveau coffre, puis propose de l'ouvrir.
+    /// `secret` est le mot de passe, ou la clé de récupération si `useRecoveryKey`.
+    func restoreBackup(from backupURL: URL, to destination: URL, secret: String, useRecoveryKey: Bool) async -> Bool {
+        let password = useRecoveryKey ? nil : SecureBytes(normalizedUTF8: secret)
+        defer { password?.wipe() }
+        do {
+            try await run("Restauration et vérification…") {
+                if let password {
+                    try VaultBackup.restore(from: backupURL, to: destination, password: password)
+                } else {
+                    try VaultBackup.restore(from: backupURL, to: destination, recoveryKey: try RecoveryKey(parsing: secret))
+                }
+            }
+            lock()
+            vaultURL = destination
+            screen = .unlock
+            showToast("Coffre restauré et vérifié. Déverrouille-le pour l'ouvrir.")
+            return true
+        } catch {
+            show(error)
+            return false
+        }
+    }
+
     func checkIntegrity() async {
         guard let vault else { return }
         do {
@@ -375,10 +456,24 @@ final class AppModel {
 
     // MARK: - Interne
 
+    private func autoLockFired(_ reason: AutoLock.Reason) {
+        guard vault != nil else { return }
+        lock()
+        lastAutoLockReason = reason.rawValue
+    }
+
+    /// Paramètres imposés, ou mesurés sur ce Mac (environ une seconde de calcul).
+    private func kdfParameters(_ forced: Argon2idParameters?) async throws -> Argon2idParameters {
+        if let forced { return forced }
+        return try await run("Réglage de la protection pour ce Mac…") { try Argon2idParameters.calibrated() }
+    }
+
     private func attach(_ vault: Vault, at url: URL, alreadyAccessing: Bool = false) {
         self.vault = vault
         vaultURL = url
         if alreadyAccessing { accessedURL = url }
+        lastAutoLockReason = nil
+        autoLock.noteActivity()
         saveBookmark(for: url)
         refresh()
     }

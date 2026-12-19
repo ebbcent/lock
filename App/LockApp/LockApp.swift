@@ -29,7 +29,21 @@ struct LockApp: App {
                     .disabled(model.screen != .main)
                 Button("Vérifier l'intégrité du coffre") { Task { await model.checkIntegrity() } }
                     .disabled(model.screen != .main)
+                Divider()
+                Button("Exporter une sauvegarde chiffrée…") { BackupActions.exportBackup(model: model) }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(model.screen != .main)
+                Button("Restaurer une sauvegarde…") { BackupActions.chooseBackupToRestore(model: model) }
+                    .disabled(model.isBusy)
+                Divider()
+                Button("Nouvelle clé de récupération…") { BackupActions.confirmNewRecoveryKey(model: model) }
+                    .disabled(model.screen != .main)
             }
+        }
+
+        Settings {
+            SettingsView()
+                .environment(model)
         }
     }
 }

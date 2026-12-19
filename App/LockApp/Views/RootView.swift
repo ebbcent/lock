@@ -30,6 +30,13 @@ struct RootView: View {
         }
         .animation(.smooth(duration: 0.25), value: model.toast)
         .animation(.smooth(duration: 0.2), value: model.screen)
+        .sheet(item: Binding(
+            get: { model.backupToRestore.map(IdentifiedURL.init) },
+            set: { if $0 == nil { model.backupToRestore = nil } }
+        )) { identified in
+            RestoreSheet(backupURL: identified.url)
+                .environment(model)
+        }
         .alert("Erreur", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } }
@@ -39,6 +46,12 @@ struct RootView: View {
             Text(model.errorMessage ?? "")
         }
     }
+}
+
+/// URL utilisable comme élément de feuille (`sheet(item:)`).
+struct IdentifiedURL: Identifiable {
+    let url: URL
+    var id: URL { url }
 }
 
 struct BusyOverlay: View {

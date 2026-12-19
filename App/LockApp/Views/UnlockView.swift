@@ -14,6 +14,12 @@ struct UnlockView: View {
             VStack(spacing: 4) {
                 Text(model.vaultName).font(.title.weight(.semibold))
                 Text("Coffre verrouillé").foregroundStyle(.secondary)
+                if let reason = model.lastAutoLockReason {
+                    Label("Verrouillé automatiquement (\(reason))", systemImage: "clock.badge.checkmark")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
+                }
             }
             HStack(spacing: 8) {
                 SecureField("Mot de passe", text: $password)
@@ -36,6 +42,8 @@ struct UnlockView: View {
                 }
                 .buttonStyle(.link)
                 Button("Créer un coffre…") { model.screen = .create }
+                    .buttonStyle(.link)
+                Button("Restaurer une sauvegarde…") { BackupActions.chooseBackupToRestore(model: model) }
                     .buttonStyle(.link)
             }
             .font(.callout)

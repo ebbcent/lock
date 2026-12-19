@@ -33,6 +33,11 @@ struct WelcomeView: View {
                 }
                 .controlSize(.large)
                 .keyboardShortcut("n", modifiers: .command)
+
+                Button("Restaurer une sauvegarde…") { BackupActions.chooseBackupToRestore(model: model) }
+                    .buttonStyle(.link)
+                    .font(.callout)
+                    .padding(.top, 4)
             }
         }
         .padding(48)
@@ -40,27 +45,19 @@ struct WelcomeView: View {
     }
 }
 
-/// Emblème de l'app (symbole système en attendant l'icône de l'étape 4).
+/// Emblème de l'app, repris de l'icône (bouclier et cadenas).
 struct AppMark: View {
     let size: CGFloat
 
     var body: some View {
-        Image(systemName: "lock.shield.fill")
-            .font(.system(size: size * 0.6, weight: .medium))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(
-                LinearGradient(colors: [Color.accentColor, Color.accentColor.opacity(0.7)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-            )
-            .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+        Image(nsImage: NSApp.applicationIconImage)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size * 1.25, height: size * 1.25)
+            .accessibilityHidden(true)
     }
 }
 
-/// Fenêtres système Ouvrir / Enregistrer. Dans le bac à sable, ce sont elles
-/// qui donnent à l'app le droit d'accéder à l'emplacement choisi.
-@MainActor
 enum Panels {
     static func chooseVault() -> URL? {
         let panel = NSOpenPanel()
@@ -106,6 +103,42 @@ enum Panels {
         panel.nameFieldStringValue = suggestedName
         panel.canCreateDirectories = true
         return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    static func chooseBackupLocation(suggestedName: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.title = "Exporter une sauvegarde chiffrée"
+        panel.message = "La sauvegarde reste chiffrée : elle s'ouvre avec le mot de passe ou la clé de récupération actuels."
+        panel.prompt = "Enregistrer"
+        panel.nameFieldStringValue = suggestedName
+        panel.allowedContentTypes = [AppModel.backupType]
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    static func chooseBackupFile() -> URL? {
+        let panel = NSOpenPanel()
+        panel.title = "Restaurer une sauvegarde"
+        panel.message = "Choisis un fichier de sauvegarde (.lockbackup)."
+        panel.prompt = "Choisir"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [AppModel.backupType]
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    static func chooseRestoreDestination(suggestedName: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.title = "Emplacement du coffre restauré"
+        panel.message = "Un nouveau coffre sera créé ici. Un coffre existant n'est jamais remplacé."
+        panel.prompt = "Choisir"
+        panel.nameFieldStringValue = suggestedName
+        panel.allowedContentTypes = [AppModel.vaultType]
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, var url = panel.url else { return nil }
+        if url.pathExtension != "vault" { url.appendPathExtension("vault") }
+        return url
     }
 
     /// Emplacement synchronisé avec iCloud Drive ?

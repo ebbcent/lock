@@ -12,8 +12,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.3.0"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "0.4.0"
+    CURRENT_PROJECT_VERSION: "4"
 targets:
   LockApp:
     type: application
@@ -39,6 +39,12 @@ targets:
             UTTypeConformsTo: [com.apple.package, public.composite-content]
             UTTypeTagSpecification:
               public.filename-extension: [vault]
+          # Sauvegarde chiffrée du coffre entier (un seul fichier).
+          - UTTypeIdentifier: io.github.ebbcent.lock.backup
+            UTTypeDescription: Sauvegarde Lock
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [lockbackup]
     # Bac à sable : AUCUN droit réseau. Seuls les fichiers choisis par
     # l'utilisateur (fenêtres Ouvrir / Enregistrer, glisser-déposer) sont accessibles.
     entitlements:
@@ -57,4 +63,5 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         DEVELOPMENT_TEAM: ""
         COMBINE_HIDPI_IMAGES: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: YES

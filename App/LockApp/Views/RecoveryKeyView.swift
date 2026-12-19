@@ -17,7 +17,10 @@ struct RecoveryKeyView: View {
                 .foregroundStyle(.orange)
             VStack(spacing: 6) {
                 Text("Clé de récupération").font(.title.weight(.semibold))
-                Text("Elle n'apparaîtra qu'une seule fois.").foregroundStyle(.secondary)
+                Text(model.recoveryKeyIsReplacement
+                     ? "Nouvelle clé : l'ancienne ne fonctionne plus. Elle n'apparaîtra qu'une seule fois."
+                     : "Elle n'apparaîtra qu'une seule fois.")
+                    .foregroundStyle(.secondary)
             }
 
             RecoveryKeyGrid(groups: groups)
